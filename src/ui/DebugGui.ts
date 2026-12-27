@@ -1,0 +1,109 @@
+import GUI from 'lil-gui';
+import { settings } from '../config/settings';
+
+export interface DebugGuiHooks {
+  onToggleColliders: (on: boolean) => void;
+  onResetPlayer: () => void;
+  onToggle: (open: boolean) => void;
+}
+
+/**
+ * Painel de ajustes ao vivo (lil-gui). Fica oculto por padrão; a tecla H
+ * alterna. As pastas começam recolhidas para não poluir a tela.
+ */
+export class DebugGui {
+  readonly gui: GUI;
+  open = false;
+
+  private readonly hooks: DebugGuiHooks;
+
+  constructor(hooks: DebugGuiHooks) {
+    this.hooks = hooks;
+    const gui = new GUI({ title: 'Fase 1 — Ajustes ao vivo (H)', width: 300 });
+    this.gui = gui;
+    const el = gui.domElement;
+    el.style.position = 'fixed';
+    el.style.top = '14px';
+    el.style.right = '14px';
+    el.style.display = 'none';
+    el.style.maxHeight = 'calc(100vh - 28px)';
+
+    // ── Simulação ────────────────────────────────────────
+    const sim = gui.addFolder('Simulação');
+    sim.add(settings.simulation, 'timeScale', 0.1, 1.5, 0.01).name('Velocidade do tempo');
+    sim.add(settings.simulation, 'hitStop', 0, 0.12, 0.005).name('Hitstop (s)');
+    sim.close();
+
+    // ── Jogador ──────────────────────────────────────────
+    const ply = gui.addFolder('Jogador');
+    ply.add(settings.player, 'moveSpeed', 2.5, 9, 0.1).name('Velocidade (m/s)');
+    ply.add(settings.player, 'sprintSpeed', 4, 14, 0.1).name('Corrida (m/s)');
+    ply.add(settings.player, 'accel', 4, 30, 0.5).name('Aceleração');
+    ply.add(settings.player, 'dodgeSpeed', 6, 20, 0.25).name('Esquiva — impulso');
+    ply.add(settings.player, 'dodgeDuration', 0.25, 0.8, 0.01).name('Esquiva — duração');
+    ply.add(settings.player, 'dodgeCost', 0, 50, 1).name('Esquiva — custo');
+    ply.add(settings.player, 'spiritCost', 0, 80, 1).name('Corte espiritual — custo');
+    ply.add(settings.player, 'spiritRegen', 0, 12, 0.25).name('Regen. espírito');
+    ply.add(settings.player, 'staminaRegen', 5, 60, 1).name('Regen. stamina');
+    ply.close();
+
+    // ── Câmera ───────────────────────────────────────────
+    const cam = gui.addFolder('Câmera');
+    cam.add(settings.camera, 'fov', 35, 90, 0.5).name('FOV base');
+    cam.add(settings.camera, 'distance', 2.5, 8, 0.05).name('Distância');
+    cam.add(settings.camera, 'shoulder', 0, 1.2, 0.02).name('Ombro (offset)');
+    cam.add(settings.camera, 'height', 0.8, 2.2, 0.02).name('Altura do alvo');
+    cam.add(settings.camera, 'damping', 4, 30, 0.5).name('Damping (follow)');
+    cam.add(settings.camera, 'sensitivity', 0.0008, 0.005, 0.0001).name('Sensibilidade mouse');
+    cam.add(settings.camera, 'sprintFov', 0, 10, 0.25).name('FOV + corrida');
+    cam.add(settings.camera, 'combatFov', 0, 8, 0.25).name('FOV + combate');
+    cam.add(settings.camera, 'zoomFov', 0, 14, 0.25).name('Zoom habilidade');
+    cam.add(settings.camera, 'shake', 0, 2.5, 0.05).name('Tremor');
+    cam.close();
+
+    // ── Iluminação (Fase 1) ──────────────────────────────
+    const light = gui.addFolder('Iluminação');
+    light.add(settings.lights, 'hemi', 0, 2.5, 0.02).name('Hemisphere');
+    light.add(settings.lights, 'dir', 0, 5, 0.05).name('Direcional (sombra)');
+    light.add(settings.lights, 'fill', 0, 2.5, 0.02).name('Rim magenta');
+    light.add(settings.lights, 'arena', 0, 90, 1).name('Luz da arena');
+    light.add(settings.lights, 'shadowRadius', 8, 40, 0.5).name('Raio da sombra');
+    light.add(settings.render, 'shadows').name('Sombras');
+    light.close();
+
+    // ── Render / debug ───────────────────────────────────
+    const dbg = gui.addFolder('Debug');
+    dbg.add(settings.render, 'pixelRatio', 0.6, 2, 0.05).name('Pixel ratio (máx)');
+    dbg.add(settings.debug, 'showColliders').name('Mostrar colisores').onChange((v: boolean) => {
+      hooks.onToggleColliders(v);
+    });
+    dbg.add(settings.debug, 'showHud').name('Mostrar HUD');
+    dbg.add(settings.debug, 'invincible').name('Invulnerável');
+    dbg
+      .add(
+        {
+          reset: () => {
+            hooks.onResetPlayer();
+          },
+        },
+        'reset',
+      )
+      .name('Resetar jogador (posição)');
+    dbg.close();
+  }
+
+  toggle(): void {
+    this.setOpen(!this.open);
+  }
+
+  setOpen(open: boolean): void {
+    if (this.open === open) return;
+    this.open = open;
+    this.gui.domElement.style.display = open ? 'block' : 'none';
+    this.hooks.onToggle(open);
+  }
+
+  refresh(): void {
+    this.gui.controllersRecursive().forEach((c) => c.updateDisplay());
+  }
+}

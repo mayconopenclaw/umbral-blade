@@ -1,0 +1,434 @@
+import * as THREE from 'three';
+import { settings } from '../config/settings';
+import { clamp } from '../utils/math';
+import { World, type ZoneId } from '../world/World';
+import { Lighting } from '../lighting/Lighting';
+import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
+import { Player } from '../player/Player';
+import { CombatSystem } from '../combat/CombatSystem';
+import { Hud, type HudFrame } from '../ui/Hud';
+import { DebugGui } from '../ui/DebugGui';
+import { Input } from './Input';
+import { Loop } from './Loop';
+import { TouchControls } from '../ui/TouchControls';
+
+/** Detecta aparelho prioritariamente de toque (celular/tablet). */
+function detectTouch(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  if (window.matchMedia('(pointer: coarse)').matches) return true;
+  return navigator.maxTouchPoints > 0 && !window.matchMedia('(any-pointer: fine)').matches;
+}
+
+export interface GameDebugState {
+  started: boolean;
+  touch: boolean;
+  time: number;
+  fps: number;
+  frameMs: number;
+  zone: ZoneId;
+  zoneName: string;
+  locked: boolean;
+  guiOpen: boolean;
+  hitStop: number;
+  player: ReturnType<Player['snapshot']>;
+  enemies: ReturnType<CombatSystem['snapshots']>;
+  aliveEnemies: number;
+  totalEnemies: number;
+  inCombat: boolean;
+  camera: {
+    yaw: number;
+    pitch: number;
+    fov: number;
+    dist: number;
+    x: number;
+    y: number;
+    z: number;
+  };
+  render: {
+    calls: number;
+    triangles: number;
+    geometries: number;
+    textures: number;
+  };
+  colliders: number;
+  portalPrompt: string | null;
+}
+
+/**
+ * Orquestra o jogo da Fase 1: renderer, loop, mundo, jogador, combate,
+ * câmera, HUD, painel de ajustes e a API de debug/telemetria.
+ */
+export class Game {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly cameraRig: ThirdPersonCamera;
+  readonly world: World;
+  readonly lighting: Lighting;
+  readonly player: Player;
+  readonly combat: CombatSystem;
+  readonly hud: Hud;
+  readonly input: Input;
+  readonly gui: DebugGui;
+  readonly loop: Loop;
+  readonly touch: boolean;
+  readonly touchUi: TouchControls | null;
+
+  private started = false;
+  private zoneId: ZoneId = 'city';
+  private elapsed = 0;
+  private hitStopLeft = 0;
+  private teleporting = false;
+  private teleportCooldown = 0;
+  private lastPixelRatio = -1;
+  private colliderDebug: THREE.Group | null = null;
+
+  constructor(container: HTMLElement, canvasHost: HTMLElement) {
+    // Mobile: presets mais leves (menos pixels, sombra 1024) antes de criar a cena
+    this.touch = detectTouch();
+    if (this.touch) {
+      document.body.classList.add('is-touch');
+      settings.render.pixelRatio = Math.min(settings.render.pixelRatio, 1.25);
+      settings.render.shadowMapSize = 1024;
+      settings.lights.shadowRadius = 17;
+      settings.camera.distance = 4.9;
+      settings.camera.shoulder = 0.55;
+      settings.camera.sensitivity = 0.0025;
+    }
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      stencil: false,
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.render.pixelRatio));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NoToneMapping; // FASE 3: ACESFilmic + exposição
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // FASE 3: PCFSoftShadowMap
+    this.renderer.domElement.tabIndex = 0;
+    canvasHost.appendChild(this.renderer.domElement);
+
+    this.scene.background = new THREE.Color(0x090d1a);
+
+    this.cameraRig = new ThirdPersonCamera();
+    this.world = new World(this.scene);
+    this.lighting = new Lighting(this.scene, settings);
+    this.hud = new Hud(
+      container,
+      () => this.begin(),
+      () => this.player.respawn(),
+    );
+
+    this.player = new Player(this.scene, this.world.collision, this.world.city, this.cameraRig);
+    this.player.frozen = true;
+    this.combat = new CombatSystem(this.scene, this.world, this.player, this.cameraRig, this.hud);
+    this.player.bindCombat(this.combat);
+
+    this.input = new Input(this.renderer.domElement);
+    this.input.touchMode = this.touch;
+    this.input.onSystemKey = (code) => {
+      if (code === 'KeyH') this.toggleGui();
+    };
+
+    this.gui = new DebugGui({
+      onToggleColliders: (on) => this.setCollidersVisible(on),
+      onResetPlayer: () => this.player.respawn(),
+      onToggle: (open) => {
+        this.input.uiBlocking = open;
+        if (open) this.input.exitPointerLock();
+      },
+    });
+
+    this.touchUi = this.touch ? new TouchControls(container, this.input) : null;
+
+    window.addEventListener('resize', this.onResize);
+    this.renderer.domElement.addEventListener('mousedown', this.onCanvasMouseDown);
+
+    this.loop = new Loop((dt) => this.update(dt));
+    this.installDebugApi();
+  }
+
+  start(): void {
+    this.loop.start();
+  }
+
+  /** Sai da tela inicial, captura o mouse e libera o jogador. */
+  begin(): void {
+    this.input.requestPointerLock();
+    if (this.started) return;
+    this.started = true;
+    this.player.frozen = false;
+    this.hud.hideOverlay();
+    this.cameraRig.snap(0, settings.camera.pitch);
+    this.input.flush();
+  }
+
+  private toggleGui(): void {
+    if (!this.started) return;
+    this.gui.toggle();
+  }
+
+  private onResize = (): void => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h);
+    this.cameraRig.resize(w, h);
+  };
+
+  private onCanvasMouseDown = (): void => {
+    if (this.touch) return;
+    if (!this.started) {
+      this.begin();
+      return;
+    }
+    if (this.gui.open) {
+      this.gui.setOpen(false);
+      this.input.uiBlocking = false;
+      this.input.suppressMouseFor(140);
+    }
+    if (!this.input.locked) this.input.requestPointerLock();
+  };
+
+  // ── Portais ────────────────────────────────────────────
+
+  private tryPortal(): void {
+    if (this.teleporting || this.teleportCooldown > 0 || this.player.isDead) return;
+    const portal = this.world.findPortal(this.player.position, this.zoneId);
+    if (!portal) return;
+
+    this.teleporting = true;
+    this.teleportCooldown = 2.2;
+    this.player.frozen = true;
+    this.input.flush();
+    this.hud.teleportFade(() => {
+      const target = this.world.getZone(portal.targetZone);
+      this.zoneId = portal.targetZone;
+      this.player.setZone(target);
+      this.player.placeAt(
+        portal.targetSpawn.x,
+        target.groundAt(portal.targetSpawn.x, portal.targetSpawn.z),
+        portal.targetSpawn.z,
+        portal.targetYaw,
+      );
+      this.player.frozen = false;
+      this.cameraRig.snap(portal.targetYaw + Math.PI, settings.camera.pitch);
+      this.input.flush();
+    });
+    window.setTimeout(() => {
+      this.teleporting = false;
+    }, 680);
+  }
+
+  // ── Loop ───────────────────────────────────────────────
+
+  private update(rawDt: number): void {
+    this.elapsed += rawDt * (this.started ? settings.simulation.timeScale : 1);
+
+    if (!this.started) {
+      if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) this.begin();
+      this.player.update(rawDt, this.input, this.cameraRig.yaw, this.elapsed);
+      this.world.update(rawDt, this.elapsed);
+      this.lighting.update(this.player.position);
+      this.cameraRig.update(
+        rawDt,
+        this.player.position,
+        { speed: 0, sprinting: false, inCombat: false, time: this.elapsed },
+        this.world.collision,
+      );
+      this.input.endFrame();
+      this.updateHud(rawDt);
+      this.render();
+      return;
+    }
+
+    // Hitstop (pausa curta do tempo de simulação em impactos)
+    const pendingStop = this.combat.consumeHitStop();
+    if (pendingStop > 0) this.hitStopLeft = Math.max(this.hitStopLeft, pendingStop);
+    let simDt = rawDt * settings.simulation.timeScale;
+    if (this.hitStopLeft > 0) {
+      this.hitStopLeft = Math.max(0, this.hitStopLeft - rawDt);
+      simDt = 0;
+    }
+    const cameraDt = simDt > 0 ? simDt : rawDt * 0.4;
+
+    this.teleportCooldown = Math.max(0, this.teleportCooldown - rawDt);
+
+    // Mouse look
+    const md = this.input.consumeMouseDelta();
+    if (!this.gui.open) this.cameraRig.applyLook(md.dx, md.dy);
+
+    // Portal
+    if (!this.teleporting && this.input.wasPressed('KeyE')) this.tryPortal();
+
+    // Jogador
+    this.player.update(simDt, this.input, this.cameraRig.yaw, this.elapsed);
+
+    // Mundo e combate (inimigos atualizados depois do jogador)
+    this.world.update(simDt, this.elapsed);
+    this.combat.update(simDt, this.elapsed);
+
+    // O combate pode empurrar o jogador (corpos); re-sincroniza o rig visual
+    this.player.rig.place(
+      this.player.position.x,
+      this.player.position.y,
+      this.player.position.z,
+      this.player.yaw,
+    );
+
+    // Luzes seguem o jogador para o shadow map ficar enquadrado
+    this.lighting.update(this.player.position);
+
+    // Câmera
+    const snap = this.player.snapshot();
+    const shift = this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight');
+    const sprinting = shift && snap.state === 'move' && snap.speed > settings.player.moveSpeed + 0.4;
+    this.cameraRig.update(
+      cameraDt,
+      this.player.position,
+      {
+        speed: snap.speed,
+        sprinting,
+        inCombat: this.combat.isInCombat(this.player.position),
+        time: this.elapsed,
+      },
+      this.world.collision,
+    );
+
+    // Pixel ratio do painel
+    const pr = Math.min(window.devicePixelRatio || 1, settings.render.pixelRatio);
+    if (Math.abs(pr - this.lastPixelRatio) > 0.001) {
+      this.lastPixelRatio = pr;
+      this.renderer.setPixelRatio(pr);
+    }
+
+    this.input.endFrame();
+    this.updateHud(rawDt);
+    this.render();
+  }
+
+  private updateHud(dt: number): void {
+    const frame = this.buildHudFrame();
+    this.hud.update(dt, frame, this.combat.enemies, this.cameraRig.camera);
+    if (this.touchUi) {
+      this.touchUi.update({
+        skillReady: frame.skillReady,
+        portalAvailable: frame.prompt !== null,
+        dead: frame.player.dead,
+      });
+      this.touchUi.setHudVisible(frame.hudVisible);
+    }
+  }
+
+  private render(): void {
+    this.renderer.render(this.scene, this.cameraRig.camera);
+  }
+
+  private buildHudFrame(): HudFrame {
+    const snap = this.player.snapshot();
+    const prompt = this.started && !this.teleporting ? (this.world.findPortal(this.player.position, this.zoneId)?.prompt ?? null) : null;
+    return {
+      fps: this.loop.fps,
+      zoneName: this.world.getZone(this.zoneId).name,
+      player: snap,
+      aliveEnemies: this.combat.aliveCount,
+      totalEnemies: this.combat.enemies.length,
+      prompt,
+      skillReady:
+        snap.state !== 'dead' && snap.spirit >= settings.player.spiritCost && this.player.skillCooldown <= 0,
+      skillCooldown: this.player.skillCooldown,
+      skillCost: settings.player.spiritCost,
+      locked: this.input.locked,
+      started: this.started,
+      guiOpen: this.gui.open,
+      hudVisible: settings.debug.showHud,
+      inCombat: this.combat.isInCombat(this.player.position),
+    };
+  }
+
+  private setCollidersVisible(on: boolean): void {
+    if (on) {
+      if (!this.colliderDebug) {
+        this.colliderDebug = this.world.buildDebugGroup();
+        this.scene.add(this.colliderDebug);
+      }
+      this.colliderDebug.visible = true;
+    } else if (this.colliderDebug) {
+      this.colliderDebug.visible = false;
+    }
+  }
+
+  // ── API de debug / telemetria ──────────────────────────
+
+  private debugState(): GameDebugState {
+    const cam = this.cameraRig.camera;
+    return {
+      started: this.started,
+      touch: this.touch,
+      time: this.elapsed,
+      fps: this.loop.fps,
+      frameMs: this.loop.frameMs,
+      zone: this.zoneId,
+      zoneName: this.world.getZone(this.zoneId).name,
+      locked: this.input.locked,
+      guiOpen: this.gui.open,
+      hitStop: this.hitStopLeft,
+      player: this.player.snapshot(),
+      enemies: this.combat.snapshots(),
+      aliveEnemies: this.combat.aliveCount,
+      totalEnemies: this.combat.enemies.length,
+      inCombat: this.combat.isInCombat(this.player.position),
+      camera: {
+        yaw: this.cameraRig.yaw,
+        pitch: this.cameraRig.pitch,
+        fov: cam.fov,
+        dist: this.cameraRig.actualDistance,
+        x: cam.position.x,
+        y: cam.position.y,
+        z: cam.position.z,
+      },
+      render: {
+        calls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        geometries: this.renderer.info.memory.geometries,
+        textures: this.renderer.info.memory.textures,
+      },
+      colliders: this.world.collision.colliders.length,
+      portalPrompt: this.world.findPortal(this.player.position, this.zoneId)?.prompt ?? null,
+    };
+  }
+
+  /** Teletransporte de teste (mantém o estado do jogo). */
+  warp(x: number, z: number, yaw?: number, zone?: ZoneId): void {
+    const zid: ZoneId = zone ?? (x > 60 ? 'spirit' : 'city');
+    this.zoneId = zid;
+    const def = this.world.getZone(zid);
+    this.player.setZone(def);
+    const y = yaw ?? this.player.yaw;
+    this.player.placeAt(x, def.groundAt(x, z), z, y);
+    this.player.frozen = false;
+    this.cameraRig.snap(y + Math.PI, settings.camera.pitch);
+  }
+
+  private installDebugApi(): void {
+    const api = {
+      dbg: () => this.debugState(),
+      start: () => this.begin(),
+      warp: (x: number, z: number, yaw?: number, zone?: ZoneId) => this.warp(x, z, yaw, zone),
+      reset: () => this.player.respawn(),
+      toggleGui: () => this.toggleGui(),
+      attack: (kind: 'light' | 'heavy' = 'light') => {
+        if (this.player.state === 'idle' || this.player.state === 'move') this.player.beginAttack(kind, 0);
+      },
+      setTimeScale: (v: number) => {
+        settings.simulation.timeScale = clamp(v, 0.05, 2);
+      },
+      settings,
+      world: this.world,
+      player: this.player,
+      combat: this.combat,
+    };
+    (window as unknown as { __UMBRAL__: typeof api }).__UMBRAL__ = api;
+    (window as unknown as { __UMBRAL_READY__: boolean }).__UMBRAL_READY__ = true;
+  }
+}
