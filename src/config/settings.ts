@@ -1,8 +1,8 @@
 /**
  * Parâmetros globais ajustáveis em tempo real (lil-gui / tecla H).
- * FASE 2: materiais PBR procedurais (tuning de normal/roughness/metalness,
- * escala das texturas e clearcoat molhado). Fases seguintes acrescentam
- * exposição/tonemapping, IBL, fog, partículas, bloom etc. a este objeto.
+ * FASE 2: materiais PBR procedurais. FASE 3: tone mapping ACES + exposição,
+ * céu procedural, IBL (PMREM), sombras suaves e neblina (FogExp2).
+ * Fases 4–5 acrescentam partículas, reflexos, bloom etc. a este objeto.
  */
 export interface Settings {
   simulation: {
@@ -14,6 +14,8 @@ export interface Settings {
     shadows: boolean;
     /** Resolução do shadow map (2048 desktop / 1024 mobile). */
     shadowMapSize: number;
+    /** Exposição do ACESFilmicToneMapping. */
+    exposure: number;
   };
   player: {
     maxHp: number;
@@ -54,6 +56,21 @@ export interface Settings {
     fill: number;
     arena: number;
     shadowRadius: number;
+    /** Bias do shadow map (evita shadow acne). */
+    shadowBias: number;
+    /** Normal bias (afasta a amostra pela normal; evita acne em superfícies curvas). */
+    shadowNormalBias: number;
+  };
+  /** FASE 3 — céu procedural, IBL e neblina. */
+  atmosphere: {
+    cloudCover: number;
+    cloudSpeed: number;
+    horizonGlow: number;
+    starIntensity: number;
+    lightning: number;
+    fogDensity: number;
+    fogColor: string;
+    envIntensity: number;
   };
   /** FASE 2 — ajuste ao vivo dos materiais PBR procedurais. */
   materials: {
@@ -79,6 +96,7 @@ export const settings: Settings = {
     pixelRatio: 1.5,
     shadows: true,
     shadowMapSize: 2048,
+    exposure: 1.22,
   },
   player: {
     maxHp: 120,
@@ -114,11 +132,23 @@ export const settings: Settings = {
     maxPitch: 0.85,
   },
   lights: {
-    hemi: 1.05,
-    dir: 2.45,
-    fill: 0.3,
-    arena: 110,
+    hemi: 0.72,
+    dir: 2.0,
+    fill: 0.18,
+    arena: 88,
     shadowRadius: 21,
+    shadowBias: -0.0004,
+    shadowNormalBias: 0.05,
+  },
+  atmosphere: {
+    cloudCover: 0.66,
+    cloudSpeed: 0.4,
+    horizonGlow: 1.0,
+    starIntensity: 0.35,
+    lightning: 0.7,
+    fogDensity: 0.011,
+    fogColor: '#1c2646',
+    envIntensity: 1.1,
   },
   materials: {
     normalStrength: 1,

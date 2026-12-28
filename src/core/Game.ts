@@ -21,6 +21,23 @@ function detectTouch(): boolean {
   return navigator.maxTouchPoints > 0 && !window.matchMedia('(any-pointer: fine)').matches;
 }
 
+function toneMappingName(v: THREE.ToneMapping): string {
+  if (v === THREE.ACESFilmicToneMapping) return 'ACESFilmic';
+  if (v === THREE.AgXToneMapping) return 'AgX';
+  if (v === THREE.NeutralToneMapping) return 'Neutral';
+  if (v === THREE.ReinhardToneMapping) return 'Reinhard';
+  if (v === THREE.CineonToneMapping) return 'Cineon';
+  return 'None';
+}
+
+function shadowTypeName(v: number): string {
+  // PCFShadowMap no r188 já é o PCF suave (disco de Vogel ponderado por shadow.radius).
+  if (v === THREE.PCFShadowMap) return 'PCF (soft)';
+  if (v === THREE.VSMShadowMap) return 'VSM';
+  if (v === THREE.BasicShadowMap) return 'Basic';
+  return 'Other';
+}
+
 export interface GameDebugState {
   started: boolean;
   touch: boolean;
@@ -51,6 +68,20 @@ export interface GameDebugState {
     triangles: number;
     geometries: number;
     textures: number;
+    /** FASE 3 — tone mapping, exposição e tipo de sombra em uso. */
+    toneMapping: string;
+    exposure: number;
+    shadowType: string;
+    shadowRadius: number;
+  };
+  /** FASE 3 — telemetria de céu/IBL/neblina. */
+  atmosphere: {
+    fogDensity: number;
+    fogColor: string;
+    envIntensity: number;
+    envMs: number;
+    cloudCover: number;
+    lightning: number;
   };
   colliders: number;
   portalPrompt: string | null;
@@ -59,8 +90,8 @@ export interface GameDebugState {
 }
 
 /**
- * Orquestra o jogo da Fase 1: renderer, loop, mundo, jogador, combate,
- * câmera, HUD, painel de ajustes e a API de debug/telemetria.
+ * Orquestra o jogo (Fases 1–3): renderer com ACES/PCF, loop, mundo, jogador,
+ * combate, câmera, HUD, painel de ajustes e a API de debug/telemetria.
  */
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
@@ -107,17 +138,22 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.render.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NoToneMapping; // FASE 3: ACESFilmic + exposição
+    // FASE 3 — pipeline de cor: ACES + exposição; sombras suaves.
+    // Nota: no Three r188 o PCFSoftShadowMap foi removido e fundido no
+    // PCFShadowMap, que agora usa disco de Vogel + shadow.radius (macio).
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = settings.render.exposure;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap; // FASE 3: PCFSoftShadowMap
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.tabIndex = 0;
     canvasHost.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x090d1a);
+    // O domo de céu procedural cobre o fundo; a cor é só fallback.
+    this.scene.background = new THREE.Color(0x05070f);
 
     this.cameraRig = new ThirdPersonCamera();
     this.world = new World(this.scene);
-    this.lighting = new Lighting(this.scene, settings);
+    this.lighting = new Lighting(this.scene, settings, this.renderer);
     this.hud = new Hud(
       container,
       () => this.begin(),
@@ -237,7 +273,7 @@ export class Game {
       if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) this.begin();
       this.player.update(rawDt, this.input, this.cameraRig.yaw, this.elapsed);
       this.world.update(rawDt, this.elapsed);
-      this.lighting.update(this.player.position);
+      this.lighting.update(this.player.position, this.cameraRig.camera.position, rawDt);
       this.cameraRig.update(
         rawDt,
         this.player.position,
@@ -284,8 +320,8 @@ export class Game {
       this.player.yaw,
     );
 
-    // Luzes seguem o jogador para o shadow map ficar enquadrado
-    this.lighting.update(this.player.position);
+    // Luzes seguem o jogador; céu acompanha a câmera; neblina/IBL ao vivo
+    this.lighting.update(this.player.position, this.cameraRig.camera.position, rawDt);
 
     // Câmera
     const snap = this.player.snapshot();
@@ -331,6 +367,7 @@ export class Game {
   private render(): void {
     // Ajustes ao vivo dos materiais PBR (barato quando nada mudou).
     materials.applyTuning(settings.materials);
+    this.renderer.toneMappingExposure = settings.render.exposure;
     this.renderer.render(this.scene, this.cameraRig.camera);
   }
 
@@ -402,6 +439,18 @@ export class Game {
         triangles: this.renderer.info.render.triangles,
         geometries: this.renderer.info.memory.geometries,
         textures: this.renderer.info.memory.textures,
+        toneMapping: toneMappingName(this.renderer.toneMapping),
+        exposure: this.renderer.toneMappingExposure,
+        shadowType: shadowTypeName(this.renderer.shadowMap.type),
+        shadowRadius: this.lighting.sun.shadow.radius,
+      },
+      atmosphere: {
+        fogDensity: this.lighting.fogDensity,
+        fogColor: this.lighting.fogColor,
+        envIntensity: this.scene.environmentIntensity,
+        envMs: Math.round(this.lighting.envMs),
+        cloudCover: settings.atmosphere.cloudCover,
+        lightning: settings.atmosphere.lightning,
       },
       colliders: this.world.collision.colliders.length,
       portalPrompt: this.world.findPortal(this.player.position, this.zoneId)?.prompt ?? null,
@@ -436,6 +485,8 @@ export class Game {
       },
       settings,
       materials,
+      renderer: this.renderer,
+      lighting: this.lighting,
       world: this.world,
       player: this.player,
       combat: this.combat,
