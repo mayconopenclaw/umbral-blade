@@ -1,18 +1,22 @@
-# Lâmina do Umbral — Fase 4 (Core + PBR + Céu/IBL + Clima, Reflexos e Efeitos)
+# Lâmina do Umbral — Fase 5 (Core + PBR + Céu/IBL + Clima + Pós-processamento)
 
 RPG de ação em 3ª pessoa, no navegador, com Three.js + Vite + TypeScript modular.
 **Fase 1** entregou loop, controles, física/colisões, câmera, combate base, HUD e
 blockout da cidade em ruínas + arena espiritual. **Fase 2** trocou a paleta
 chapada por materiais PBR 100% procedurais. **Fase 3** adicionou ACES + exposição,
 céu procedural (nuvens, estrelas, relâmpagos), IBL via PMREM, sombras suaves com
-bias ajustável e neblina FogExp2. **Fase 4** (esta entrega) adiciona **chuva e
-respingos na GPU**, **poças com reflexo planar** (câmera espelhada + Fresnel +
-ondulação + anéis de gotas), **partículas espirituais que reagem ao jogador**,
-**luz volumétrica** nos postes e portais, **SSS aproximado** (translucidez fina)
-em tecidos/cristais e **rasgos luminosos ciano/magenta no céu**.
+bias ajustável e neblina FogExp2. **Fase 4** trouxe chuva e respingos na GPU,
+poças com reflexo planar, partículas espirituais reativas, luz volumétrica, SSS
+aproximado e rasgos ciano/magenta no céu. **Fase 5** (esta entrega) fecha o
+roadmap com **pós-processamento completo via EffectComposer**: **SSAO (N8AO)**,
+**bloom HDR seletivo**, **motion blur** radial guiado por velocidade/golpe,
+**OutputPass** (ACES + exposição + sRGB), **color grading + vinheta + grão** e
+**SMAA/FXAA** — tudo ajustável ao vivo no painel H e com fallback para render
+direto.
 
-> **Ainda sem pós-processamento** (SSAO/bloom/AA/color grading) — isso pertence à
-> Fase 5. Os FX de combate seguem sendo formas aditivas simples.
+> O jogo roda offline, sem assets externos. As duas únicas dependências além do
+> Three são `lil-gui` e `n8ao` (com `postprocessing` como peer, usada só pelo
+> bundle do N8AO).
 
 ## Rodar
 
@@ -80,6 +84,39 @@ npm run preview        # Vite preview em 0.0.0.0:5179 (build de produção)
 O servidor escuta em todas as interfaces: acesse `http://<IP-da-máquina>:5179`
 no celular/PC da mesma rede (ou pelo IP Tailscale, se estiver no tailnet).
 `npm run dev` também aceita `--host` e serve em `0.0.0.0:5179`.
+
+## FASE 5 — Pós-processamento (EffectComposer)
+
+Cadeia de passes (ordem importa), em `src/post/PostFx.ts` + `src/post/shaders.ts`:
+
+1. **N8AOPass (SSAO)** — substitui o RenderPass: renderiza a cena num RT HDR
+   próprio e aplica oclusão ambiente (meia resolução no mobile, 8 amostras;
+   16 amostras/cheia no desktop). `gammaCorrection = false` porque o
+   tonemapping/sRGB é do OutputPass. Padrão: intensidade 5,0 e raio 2,2 m
+   (intensidade 0 desliga o efeito sem tirar o passe de render).
+2. **UnrealBloomPass** — bloom **seletivo por threshold HDR**: só o que passa de
+   1,25 em linear (lâmpadas, lâminas, portais, rasgos do céu, janelas acesas)
+   floresce; superfícies iluminadas (~< 0,8) não. Força 0,24 / raio 0,32; base
+   bright 720×450 no desktop e 122×264 no mobile (meia resolução do buffer).
+3. **MotionBlurPass** — blur radial (zoom) de 7 amostras no espaço linear,
+   guiado por velocidade acima de `moveSpeed`, corrida, golpe, hitstop e esquiva
+   (0,35 medido durante sprint).
+4. **OutputPass** — aplica ACESFilmic + `toneMappingExposure` (1,22) + sRGB, lidos
+   do renderer. Antes dele a cena inteira está em linear HDR.
+5. **GradePass** — contraste (1,05), saturação (1,05), balanço tonal
+   (−frio ciano / +magenta), vinheta (0,18) e grão de filme (0,10), em sRGB.
+6. **SMAAPass / FXAAPass** — antialiasing final; o desktop usa SMAA e o preset
+   mobile usa FXAA (toggle `none` também disponível no painel).
+
+- **Painel H → Pós-processamento:** ligar/desligar, SSAO (intensidade e raio),
+  bloom (força, threshold e raio), motion blur, vinheta, grão, saturação,
+  contraste, tonalidade, antialiasing e resetar. Com "Ligado" desmarcado o Game
+  volta ao `renderer.render` direto (comparação A/B e fallback de performance).
+- **Render:** `renderer.info.autoReset = false` — o `Game.render()` zera a
+  contagem no início do frame e o `dbg().render` passa a somar reflexo planar +
+  cena + passes (≈1,35 mil draw calls/frame no desktop).
+- **Resize / pixel ratio:** `composer.setPixelRatio` + `setSize` acompanham o
+  renderer (inclusive quando o slider de pixel ratio muda ao vivo).
 
 ## FASE 4 — Atmosfera, reflexos e efeitos dinâmicos
 
@@ -189,7 +226,7 @@ desktop) e ficam em `DataTexture`s com mipmaps e anisotropia 8.
   arena/portal fora do frustum) em segundo plano para evitar engasgo na primeira
   entrada na arena.
 
-## O que já está no jogo (Fases 1–4)
+## O que já está no jogo (Fases 1–5)
 
 - **Loop** com delta time limitado (clamp 0,05 s), FPS suavizado, hitstop Curto
   em impactos e `timeScale` global.
@@ -261,6 +298,11 @@ src/
     SpiritZone.ts          Arena do Umbral
     Portal.ts              arco + anel + camadas aditivas
     primitives.ts          helpers de caixa/instancing
+  post/
+    PostFx.ts              EffectComposer: N8AO → bloom → motion → ACES → grade → AA
+    shaders.ts             MotionBlurShader (radial) e GradeShader (grading/vinheta/grão)
+  types/
+    n8ao.d.ts              declaração TS do N8AOPass (o pacote não traz tipos)
   materials/
     Subsurface.ts          SSS aproximado (backlight + rim) via onBeforeCompile
     noise.ts               Perlin/FBM/Worley tileable (período inteiro)
@@ -289,6 +331,7 @@ tests/
   phase2-probe.mjs         capturas de material + telemetria das texturas
   phase3-probe.mjs         capturas de céu/luz/neblina + telemetria ACES/IBL/fog
   phase4-probe.mjs         capturas de chuva/poças/arena + telemetria fx e FPS
+  phase5-probe.mjs         capturas com/sem pós, A/B de AO, motion e telemetria post
   reflection-probe.mjs     diagnóstico do RT do reflexo (inclui modo uDebug)
   perf-probe.mjs           FPS por rAF em retrato (cidade/arena)
   smoke.mjs                smoke test de boot
@@ -296,6 +339,7 @@ tests/
 
 ## Ajustes ao vivo (H)
 
+- **Pós-processamento (Fase 5)**: ligar/desligar, SSAO (intensidade/raio), bloom (força/threshold HDR/raio), motion blur, vinheta, grão de filme, saturação, contraste, tonalidade, antialiasing (SMAA/FXAA/none) e resetar.
 - **Clima e efeitos (Fase 4)**: chuva, vento, respingos, partículas espirituais, reflexo das poças, ondulação, luz volumétrica, rasgos no céu, translucidez (SSS), reflexos planares on/off e resetar.
 - **Céu e atmosfera (Fase 3)**: exposição (ACES), IBL/ambiente, densidade e cor da neblina, cobertura e velocidade das nuvens, brilho do horizonte, estrelas, relâmpagos e resetar.
 - **Materiais PBR (Fase 2)**: força do relevo (normal), asfalto/piso molhado (clearcoat), escala de rugosidade, escala de metalicidade, escala das texturas e resetar.
@@ -328,6 +372,7 @@ npm run test:mobile                   # mobile: emulação iPhone 390×844 + 844
 npm run test:pbr                      # capturas de material + telemetria PBR
 npm run test:sky                      # capturas de céu/luz/neblina + telemetria Fase 3
 npm run test:fx                       # capturas de chuva/poças/arena + telemetria Fase 4
+npm run test:post                     # capturas com/sem pós + A/B de AO + telemetria Fase 5
 ```
 
 O playtest desktop inicia o jogo, caminha, valida colisão contra prédio, executa
@@ -343,17 +388,23 @@ alternância de corrida, botões dentro da viewport em paisagem e ausência de
 erros de console.
 
 Última medição local (Chromium headless, ANGLE/Vulkan, RTX 3070, build de
-produção): desktop 1440×900 **60 FPS** (FPS por rAF 60,1–60,4 na rua e na
-arena), ~748 draw calls no passe principal, ~33,9 mil triângulos, 45 texturas
-em memória, `ready` ~2,0 s; mobile emulado 390×844@2x **60 FPS** (rAF 60,2),
-413 draw calls, 17,9 mil triângulos, shadow map 1024², RT de reflexo 192×416
-a cada 2 frames. O playtest valida a Fase 4: 2800 gotas, 190 respingos,
-360 partículas, 31 poças, 13 feixes, reflexo planar 640×400 (586 draw calls no
-passe espelhado) e, com o painel, opacidade da chuva 0,26→0,104, reflexo
-1,55→0,775, reflexo desligado e SSS com 10 materiais registrados. Fase 3 segue
-válida (ACES, exposição 1,22, FogExp2 0,011, IBL 1,1, `PCF (soft)` 2048²,
-bias -0,0004, normalBias 0,05). PBR: 13 conjuntos, 39 texturas, 95 materiais.
-Tudo com 0 erros de console.
+produção): desktop 1440×900 **60 FPS** (rAF 60,1–60,4 na rua e na arena),
+~1.350 draw calls por frame (497 do reflexo planar + ~780 da cena + passes),
+~67 mil triângulos (cena + reflexo), 71 texturas em memória, `ready` ~2,0 s;
+mobile emulado 390×844@2x **60 FPS** (rAF 60,2), 625 draw calls, ~30 mil
+triângulos, shadow map 1024², N8AO em meia resolução, bloom 122×264 e FXAA.
+O playtest valida a Fase 5: `EffectComposer` com N8AO, UnrealBloom, MotionBlur,
+Output, Grade e SMAA ativos (FXAA desligado), buffer 1440×900, bloom bright
+720×450, SSAO 5,0/2,2 m, grade 1,05/1,05/0,18/0,10; com o painel, bloom 0,8,
+threshold 0,7, AO 1,5, saturação 0,8, FXAA ligado e pós desligado respondem na
+hora. Motion blur mede 0,35 durante sprint. Fases 3 e 4 seguem válidas
+(ACES/exposição 1,22, FogExp2, IBL, PCF suave, 2800 gotas, 190 respingos,
+360 partículas, 31 poças, 13 feixes, reflexo 640×400). PBR: 13 conjuntos,
+39 texturas, 95 materiais. Tudo com 0 erros de console.
+
+> Custo do pós: o bundle cresceu para ~1,0 MB (346 kB gzip) por causa do N8AO
+> + peer `postprocessing`. Em GPU intermediária, o caminho de fallback é
+> desmarcar "Ligado" no painel (render direto) ou usar FXAA em vez de SMAA.
 
 > O FPS mobile foi medido em emulação no GPU da RTX 3070, não em celular real.
 > Em GPU intermediária o custo deve ficar dominado por draw calls + preenchimento
@@ -362,7 +413,9 @@ Tudo com 0 erros de console.
 > fotorrealista; a leitura de "tempestade fechada" ainda pode ser intensificada
 > no painel (cobertura de nuvens).
 
-## Próximas fases (não incluídas)
+## Roadmap concluído (Fases 1–5)
 
-- **Fase 5** — EffectComposer: SSAO/N8AO, bloom seletivo, motion/FOV dinâmico,
-  color grading + vinheta, SMAA/FXAA.
+As cinco fases do briefing foram entregues. Ideias para depois (fora do escopo):
+motion vectors reais para TAA, SSR para reflexos fora das poças, LUT de grading
+por zona, streaming de assets/GLB, acessibilidade (remap de teclas, escala de
+HUD), testes em celular físico e modo foto.

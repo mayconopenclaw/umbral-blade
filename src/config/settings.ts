@@ -2,7 +2,9 @@
  * Parâmetros globais ajustáveis em tempo real (lil-gui / tecla H).
  * FASE 2: materiais PBR. FASE 3: ACES, céu procedural, IBL, sombras e neblina.
  * FASE 4: chuva, respingos, poças com reflexo planar, partículas espirituais,
- * luz volumétrica, rasgos no céu e SSS aproximado. FASE 5: pós-processamento.
+ * luz volumétrica, rasgos no céu e SSS aproximado.
+ * FASE 5: pós-processamento (N8AO, bloom HDR seletivo, motion blur, grading,
+ * vinheta, grão e SMAA/FXAA via EffectComposer).
  */
 export interface Settings {
   simulation: {
@@ -60,6 +62,27 @@ export interface Settings {
     shadowBias: number;
     /** Normal bias (afasta a amostra pela normal; evita acne em superfícies curvas). */
     shadowNormalBias: number;
+  };
+  /** FASE 5 — pós-processamento (EffectComposer). */
+  post: {
+    enabled: boolean;
+    /** Intensidade do SSAO (N8AO). 0 desliga o efeito. */
+    ao: number;
+    /** Raio do SSAO em metros. */
+    aoRadius: number;
+    bloom: number;
+    /** Threshold HDR: só o que passa daqui floresce (emissores > 1). */
+    bloomThreshold: number;
+    bloomRadius: number;
+    motionBlur: number;
+    vignette: number;
+    grain: number;
+    saturation: number;
+    contrast: number;
+    /** Balanço tonal: negativo esfria (ciano), positivo puxa magenta. */
+    temperature: number;
+    /** 'smaa' | 'fxaa' | 'none' */
+    aa: string;
   };
   /** FASE 4 — clima e efeitos dinâmicos. */
   fx: {
@@ -162,6 +185,21 @@ export const settings: Settings = {
     shadowRadius: 21,
     shadowBias: -0.0004,
     shadowNormalBias: 0.05,
+  },
+  post: {
+    enabled: true,
+    ao: 5.0,
+    aoRadius: 2.2,
+    bloom: 0.24,
+    bloomThreshold: 1.25,
+    bloomRadius: 0.32,
+    motionBlur: 0.5,
+    vignette: 0.18,
+    grain: 0.1,
+    saturation: 1.05,
+    contrast: 1.05,
+    temperature: 0,
+    aa: 'smaa',
   },
   fx: {
     rain: 1,

@@ -13,6 +13,7 @@ import { Loop } from './Loop';
 import { TouchControls } from '../ui/TouchControls';
 import { materials } from '../materials/ProceduralMaterials';
 import { WeatherFx } from '../fx/WeatherFx';
+import { PostFx, type PostStats } from '../post/PostFx';
 import type { ProceduralMaterials } from '../materials/ProceduralMaterials';
 
 /** Detecta aparelho prioritariamente de toque (celular/tablet). */
@@ -75,6 +76,8 @@ export interface GameDebugState {
     shadowType: string;
     shadowRadius: number;
   };
+  /** FASE 5 — telemetria do pós-processamento (passes, AA, AO/bloom/grade). */
+  post: PostStats;
   /** FASE 4 — telemetria do clima/efeitos (chuva, poças, reflexo, partículas). */
   fx: ReturnType<WeatherFx['stats']>;
   /** FASE 3 — telemetria de céu/IBL/neblina. */
@@ -103,6 +106,7 @@ export class Game {
   readonly world: World;
   readonly lighting: Lighting;
   readonly weather: WeatherFx;
+  readonly post: PostFx;
   readonly player: Player;
   readonly combat: CombatSystem;
   readonly hud: Hud;
@@ -132,6 +136,9 @@ export class Game {
       settings.camera.distance = 4.9;
       settings.camera.shoulder = 0.55;
       settings.camera.sensitivity = 0.0025;
+      // Fase 5: preset mobile de pós-processamento (FXAA em vez de SMAA;
+      // N8AO em meia resolução e bloom 0.5× já são configurados no PostFx).
+      settings.post.aa = 'fxaa';
     }
 
     this.renderer = new THREE.WebGLRenderer({
@@ -149,6 +156,9 @@ export class Game {
     this.renderer.toneMappingExposure = settings.render.exposure;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // FASE 5: contagem de draw calls por frame (reflexo + cena + passes) sem
+    // reset automático — o Game.render() zera no início de cada frame.
+    this.renderer.info.autoReset = false;
     this.renderer.domElement.tabIndex = 0;
     canvasHost.appendChild(this.renderer.domElement);
 
@@ -164,6 +174,9 @@ export class Game {
       puddles: this.world.puddleSpots,
       shafts: this.world.shaftSpecs,
     });
+    // FASE 5 — pós-processamento (cadeia N8AO → bloom → motion → ACES/sRGB →
+    // grading/vinheta/grão → SMAA/FXAA).
+    this.post = new PostFx(this.renderer, this.scene, this.cameraRig.camera, settings, this.touch);
     this.hud = new Hud(
       container,
       () => this.begin(),
@@ -228,6 +241,7 @@ export class Game {
     const h = window.innerHeight;
     this.renderer.setSize(w, h);
     this.cameraRig.resize(w, h);
+    this.post?.resize(w, h);
   };
 
   private onCanvasMouseDown = (): void => {
@@ -358,6 +372,7 @@ export class Game {
     if (Math.abs(pr - this.lastPixelRatio) > 0.001) {
       this.lastPixelRatio = pr;
       this.renderer.setPixelRatio(pr);
+      this.post.resize(window.innerWidth, window.innerHeight);
     }
 
     this.input.endFrame();
@@ -383,9 +398,29 @@ export class Game {
     materials.applyTuning(settings.materials);
     materials.setSssScale(settings.fx.sss);
     this.renderer.toneMappingExposure = settings.render.exposure;
+    this.renderer.info.reset();
     // FASE 4 — passe de reflexão planar antes do render principal.
     this.weather.renderReflection(this.renderer, this.scene, this.cameraRig.camera);
-    this.renderer.render(this.scene, this.cameraRig.camera);
+
+    // FASE 5 — sincroniza os passes (mesmo com o pós desligado, para o painel
+    // refletir o estado real quando for religado) e decide o caminho de render.
+    const snap = this.player.snapshot();
+    const speedK = clamp(
+      (snap.speed - settings.player.moveSpeed) / Math.max(1, settings.player.sprintSpeed - settings.player.moveSpeed),
+      0,
+      1,
+    );
+    const motion =
+      speedK * 0.7 +
+      (snap.attackId ? 0.35 : 0) +
+      (this.hitStopLeft > 0 ? 0.4 : 0) +
+      (snap.state === 'dodge' ? 0.8 : 0);
+    this.post.update(this.elapsed, Math.min(1.4, motion));
+    if (settings.post.enabled) {
+      this.post.render(1 / 60);
+    } else {
+      this.renderer.render(this.scene, this.cameraRig.camera);
+    }
   }
 
   private buildHudFrame(): HudFrame {
@@ -461,6 +496,7 @@ export class Game {
         shadowType: shadowTypeName(this.renderer.shadowMap.type),
         shadowRadius: this.lighting.sun.shadow.radius,
       },
+      post: this.post.stats(),
       fx: this.weather.stats(),
       atmosphere: {
         fogDensity: this.lighting.fogDensity,
@@ -506,6 +542,7 @@ export class Game {
       renderer: this.renderer,
       lighting: this.lighting,
       weather: this.weather,
+      post: this.post,
       world: this.world,
       player: this.player,
       combat: this.combat,
