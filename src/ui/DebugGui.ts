@@ -19,7 +19,7 @@ export class DebugGui {
 
   constructor(hooks: DebugGuiHooks) {
     this.hooks = hooks;
-    const gui = new GUI({ title: 'Fase 3 — Ajustes ao vivo (H)', width: 300 });
+    const gui = new GUI({ title: 'Fase 4 — Ajustes ao vivo (H)', width: 300 });
     this.gui = gui;
     const el = gui.domElement;
     el.style.position = 'fixed';
@@ -116,6 +116,40 @@ export class DebugGui {
       )
       .name('Resetar atmosfera');
     atmo.close();
+
+    // ── Clima e efeitos (Fase 4) ─────────────────────────
+    const fx = gui.addFolder('Clima e efeitos');
+    fx.add(settings.fx, 'rain', 0, 2, 0.02).name('Chuva');
+    fx.add(settings.fx, 'wind', 0, 1, 0.02).name('Vento');
+    fx.add(settings.fx, 'splashes', 0, 2, 0.02).name('Respingos no chão');
+    fx.add(settings.fx, 'motes', 0, 2, 0.02).name('Partículas espirituais');
+    fx.add(settings.fx, 'puddles', 0, 1.5, 0.02).name('Reflexo das poças');
+    fx.add(settings.fx, 'ripple', 0, 0.04, 0.002).name('Ondulação das poças');
+    fx.add(settings.fx, 'shafts', 0, 2, 0.02).name('Luz volumétrica');
+    fx.add(settings.fx, 'tears', 0, 2, 0.02).name('Rasgos no céu');
+    fx.add(settings.fx, 'sss', 0, 2, 0.02).name('Translucidez (SSS)');
+    fx.add(settings.fx, 'reflections').name('Reflexos planares');
+    fx
+      .add(
+        {
+          reset: () => {
+            settings.fx.rain = 1;
+            settings.fx.wind = 0.25;
+            settings.fx.splashes = 1;
+            settings.fx.motes = 1;
+            settings.fx.puddles = 1;
+            settings.fx.ripple = 0.006;
+            settings.fx.shafts = 1;
+            settings.fx.tears = 1;
+            settings.fx.sss = 1;
+            settings.fx.reflections = true;
+            gui.controllersRecursive().forEach((c) => c.updateDisplay());
+          },
+        },
+        'reset',
+      )
+      .name('Resetar efeitos');
+    fx.close();
 
     // ── Iluminação ───────────────────────────────────────
     const light = gui.addFolder('Iluminação');

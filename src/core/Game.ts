@@ -12,6 +12,7 @@ import { Input } from './Input';
 import { Loop } from './Loop';
 import { TouchControls } from '../ui/TouchControls';
 import { materials } from '../materials/ProceduralMaterials';
+import { WeatherFx } from '../fx/WeatherFx';
 import type { ProceduralMaterials } from '../materials/ProceduralMaterials';
 
 /** Detecta aparelho prioritariamente de toque (celular/tablet). */
@@ -74,6 +75,8 @@ export interface GameDebugState {
     shadowType: string;
     shadowRadius: number;
   };
+  /** FASE 4 — telemetria do clima/efeitos (chuva, poças, reflexo, partículas). */
+  fx: ReturnType<WeatherFx['stats']>;
   /** FASE 3 — telemetria de céu/IBL/neblina. */
   atmosphere: {
     fogDensity: number;
@@ -90,8 +93,8 @@ export interface GameDebugState {
 }
 
 /**
- * Orquestra o jogo (Fases 1–3): renderer com ACES/PCF, loop, mundo, jogador,
- * combate, câmera, HUD, painel de ajustes e a API de debug/telemetria.
+ * Orquestra o jogo (Fases 1–4): renderer com ACES/PCF, loop, mundo, jogador,
+ * combate, câmera, clima/efeitos, HUD, painel e API de debug/telemetria.
  */
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
@@ -99,6 +102,7 @@ export class Game {
   readonly cameraRig: ThirdPersonCamera;
   readonly world: World;
   readonly lighting: Lighting;
+  readonly weather: WeatherFx;
   readonly player: Player;
   readonly combat: CombatSystem;
   readonly hud: Hud;
@@ -154,6 +158,12 @@ export class Game {
     this.cameraRig = new ThirdPersonCamera();
     this.world = new World(this.scene);
     this.lighting = new Lighting(this.scene, settings, this.renderer);
+    // FASE 4 — clima/efeitos (também cria o passe de reflexão planar e as poças).
+    this.weather = new WeatherFx(this.scene, this.renderer, this.cameraRig.camera, settings, {
+      touch: this.touch,
+      puddles: this.world.puddleSpots,
+      shafts: this.world.shaftSpecs,
+    });
     this.hud = new Hud(
       container,
       () => this.begin(),
@@ -280,6 +290,7 @@ export class Game {
         { speed: 0, sprinting: false, inCombat: false, time: this.elapsed },
         this.world.collision,
       );
+      this.weather.update(rawDt, this.elapsed, this.renderer, this.cameraRig.camera, this.player.position);
       this.input.endFrame();
       this.updateHud(rawDt);
       this.render();
@@ -339,6 +350,9 @@ export class Game {
       this.world.collision,
     );
 
+    // Clima/efeitos (chuva, partículas, poças, luz volumétrica) após a câmera
+    this.weather.update(rawDt, this.elapsed, this.renderer, this.cameraRig.camera, this.player.position);
+
     // Pixel ratio do painel
     const pr = Math.min(window.devicePixelRatio || 1, settings.render.pixelRatio);
     if (Math.abs(pr - this.lastPixelRatio) > 0.001) {
@@ -367,7 +381,10 @@ export class Game {
   private render(): void {
     // Ajustes ao vivo dos materiais PBR (barato quando nada mudou).
     materials.applyTuning(settings.materials);
+    materials.setSssScale(settings.fx.sss);
     this.renderer.toneMappingExposure = settings.render.exposure;
+    // FASE 4 — passe de reflexão planar antes do render principal.
+    this.weather.renderReflection(this.renderer, this.scene, this.cameraRig.camera);
     this.renderer.render(this.scene, this.cameraRig.camera);
   }
 
@@ -444,6 +461,7 @@ export class Game {
         shadowType: shadowTypeName(this.renderer.shadowMap.type),
         shadowRadius: this.lighting.sun.shadow.radius,
       },
+      fx: this.weather.stats(),
       atmosphere: {
         fogDensity: this.lighting.fogDensity,
         fogColor: this.lighting.fogColor,
@@ -487,6 +505,7 @@ export class Game {
       materials,
       renderer: this.renderer,
       lighting: this.lighting,
+      weather: this.weather,
       world: this.world,
       player: this.player,
       combat: this.combat,

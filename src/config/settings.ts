@@ -1,8 +1,8 @@
 /**
  * Parâmetros globais ajustáveis em tempo real (lil-gui / tecla H).
- * FASE 2: materiais PBR procedurais. FASE 3: tone mapping ACES + exposição,
- * céu procedural, IBL (PMREM), sombras suaves e neblina (FogExp2).
- * Fases 4–5 acrescentam partículas, reflexos, bloom etc. a este objeto.
+ * FASE 2: materiais PBR. FASE 3: ACES, céu procedural, IBL, sombras e neblina.
+ * FASE 4: chuva, respingos, poças com reflexo planar, partículas espirituais,
+ * luz volumétrica, rasgos no céu e SSS aproximado. FASE 5: pós-processamento.
  */
 export interface Settings {
   simulation: {
@@ -60,6 +60,29 @@ export interface Settings {
     shadowBias: number;
     /** Normal bias (afasta a amostra pela normal; evita acne em superfícies curvas). */
     shadowNormalBias: number;
+  };
+  /** FASE 4 — clima e efeitos dinâmicos. */
+  fx: {
+    /** Intensidade da chuva (0 = seca; 1 = padrão; 2 = tempestade). */
+    rain: number;
+    /** Vento (inclinação das gotas). */
+    wind: number;
+    /** Respingos no chão. */
+    splashes: number;
+    /** Partículas espirituais flutuantes. */
+    motes: number;
+    /** Força do reflexo planar nas poças. */
+    puddles: number;
+    /** Distorção/ondulação das poças. */
+    ripple: number;
+    /** Luz volumétrica (cones dos postes, feixes dos portais). */
+    shafts: number;
+    /** Rasgos luminosos no céu. */
+    tears: number;
+    /** Escala global da translucidez (SSS aproximado). */
+    sss: number;
+    /** Ligar/desligar o passe de reflexão planar. */
+    reflections: boolean;
   };
   /** FASE 3 — céu procedural, IBL e neblina. */
   atmosphere: {
@@ -139,6 +162,18 @@ export const settings: Settings = {
     shadowRadius: 21,
     shadowBias: -0.0004,
     shadowNormalBias: 0.05,
+  },
+  fx: {
+    rain: 1,
+    wind: 0.25,
+    splashes: 1,
+    motes: 1,
+    puddles: 1,
+    ripple: 0.006,
+    shafts: 1,
+    tears: 1,
+    sss: 1,
+    reflections: true,
   },
   atmosphere: {
     cloudCover: 0.66,

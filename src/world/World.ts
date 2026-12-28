@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CollisionWorld } from '../physics/CollisionWorld';
+import type { PuddleSpot } from '../fx/Puddles';
+import type { ShaftSpec } from '../fx/LightShafts';
 import { buildCity } from './CityZone';
 import { ARENA_CENTER, buildSpirit } from './SpiritZone';
 
@@ -70,6 +72,9 @@ export interface WorldCtx {
   portalAnims: PortalAnim[];
   floaters: Floater[];
   enemySpawns: EnemySpawn[];
+  /** FASE 4 — locais de poças e especificações de luz volumétrica. */
+  puddles: PuddleSpot[];
+  shafts: ShaftSpec[];
 }
 
 const CITY_Z_MIN = -46.4;
@@ -87,6 +92,9 @@ export class World {
   readonly spirit: ZoneDef;
   readonly portals: PortalDef[];
   readonly enemySpawns: EnemySpawn[] = [];
+  /** FASE 4 — poças e feixes de luz coletados das zonas (o WeatherFx constrói). */
+  readonly puddleSpots: PuddleSpot[] = [];
+  readonly shaftSpecs: ShaftSpec[] = [];
 
   private readonly portalAnims: PortalAnim[] = [];
   private readonly floaters: Floater[] = [];
@@ -135,6 +143,8 @@ export class World {
       collision: this.collision,
       portalAnims: this.portalAnims,
       floaters: this.floaters,
+      puddles: this.puddleSpots,
+      shafts: this.shaftSpecs,
       enemySpawns: [
         { zone: 'city', x: 1.6, z: 9, name: 'Guerreiro Sombrio' },
         { zone: 'city', x: -2.4, z: 0, name: 'Guerreiro Sombrio' },

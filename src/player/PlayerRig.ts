@@ -95,7 +95,13 @@ export class PlayerRig {
       clearcoatRoughness: 0.35,
     });
     const armorDark = M.make('rig-armorDark', { set: 'armor', color: 0x6d7994, roughness: 1, metalness: 1 });
-    const cloth = M.make('rig-cloth', { set: 'cloth', color: 0xa82c40, roughness: 1 });
+    const cloth = M.make('rig-cloth', {
+      set: 'cloth',
+      color: 0xa82c40,
+      roughness: 1,
+      // cachecol/capa finos: contraluz atravessa o tecido (SSS aproximado)
+      sss: { color: 0xff5a46, strength: 2.0, power: 1.8, rim: 0.65 },
+    });
     const boot = M.make('rig-boot', { set: 'cloth', color: 0x2c3140, roughness: 1 });
     const glow = M.make('rig-glow', {
       color: 0x0c1a22,

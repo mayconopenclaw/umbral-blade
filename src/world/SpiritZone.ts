@@ -190,6 +190,8 @@ export function buildSpirit(ctx: WorldCtx): void {
   // Fragmentos flutuantes ao redor do topo
   const shardMat = (M.obeliskCore as THREE.MeshStandardMaterial).clone();
   shardMat.name = 'shard-core';
+  // FASE 4 — translucidez nos cristais (contraluz atravessa o fragmento)
+  M.applySss(shardMat, { color: 0xff4fd8, strength: 1.4, power: 1.8, rim: 0.5 });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.4;
     const r = 1.7 + rng() * 1.2;
@@ -232,4 +234,39 @@ export function buildSpirit(ctx: WorldCtx): void {
 
   // ── Portal de retorno (embutido no vão sul da muralha) ──
   buildPortal(ctx, { x: C.x, z: C.z + 19.3, lightColor: 0x52e8ff, lightIntensity: 24 });
+
+  // ── FASE 4: poças e feixes de luz volumétrica ───────────
+  for (let i = 0; i < 7; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = 5.2 + rng() * 10.6;
+    ctx.puddles.push({
+      x: C.x + Math.sin(a) * r,
+      z: C.z + Math.cos(a) * r,
+      sx: 1.8 + rng() * 1.6,
+      sz: 1.3 + rng() * 1.2,
+      ry: rng() * 3,
+    });
+  }
+  ctx.shafts.push({
+    kind: 'beam',
+    x: C.x,
+    y: 2.2,
+    z: C.z + 19.3,
+    height: 8.5,
+    radius: 1.15,
+    color: 0x54e6ff,
+    strength: 0.42,
+    seed: 0.3,
+  });
+  ctx.shafts.push({
+    kind: 'beam',
+    x: C.x,
+    y: 6.8,
+    z: C.z,
+    height: 9.0,
+    radius: 1.1,
+    color: 0xff58d8,
+    strength: 0.36,
+    seed: 0.72,
+  });
 }
