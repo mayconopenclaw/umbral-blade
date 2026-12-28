@@ -66,6 +66,15 @@ try {
   await page.waitForFunction(() => window.__UMBRAL_READY__ === true, { timeout: 30000 });
   await page.waitForTimeout(1000);
   log.before = await dbg();
+  log.pbr = {
+    sets: log.before.materials.sets,
+    textures: log.before.materials.textures,
+    generationMs: log.before.materials.generationMs,
+    materials: log.before.materials.materials,
+    physical: log.before.materials.physical,
+    withNormalMap: log.before.materials.withNormalMap,
+    renderTextures: log.before.render.textures,
+  };
   await shot('01-title');
 
   // ── Início ────────────────────────────────────────────
@@ -189,6 +198,26 @@ try {
   await page.waitForTimeout(350);
   log.gui = await dbg();
   await shot('09-gui');
+  // Ajuste ao vivo dos materiais PBR (normal, rugosidade, clearcoat, repeat).
+  await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    TG.settings.materials.normalStrength = 2;
+    TG.settings.materials.textureScale = 0.5;
+    TG.settings.materials.wetClearcoat = 0.2;
+    TG.settings.materials.roughnessScale = 1.2;
+  });
+  await page.waitForTimeout(300);
+  log.pbrTuned = await page.evaluate(() => window.__UMBRAL__.materials.probe());
+  await shot('09b-tuning');
+  await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    TG.settings.materials.normalStrength = 1;
+    TG.settings.materials.textureScale = 1;
+    TG.settings.materials.wetClearcoat = 1;
+    TG.settings.materials.roughnessScale = 1;
+  });
+  await page.waitForTimeout(250);
+  log.pbrReset = await page.evaluate(() => window.__UMBRAL__.materials.probe());
   await page.keyboard.press('KeyH');
   await page.waitForTimeout(250);
   log.guiClosed = await dbg();

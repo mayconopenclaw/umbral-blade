@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { blockout as M } from '../materials/BlockoutMaterials';
+import { materials as M } from '../materials/ProceduralMaterials';
 import { addBox } from './primitives';
 import type { PortalAnim, PortalDiscAnim, WorldCtx } from './World';
 

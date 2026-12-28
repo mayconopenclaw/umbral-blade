@@ -11,6 +11,8 @@ import { DebugGui } from '../ui/DebugGui';
 import { Input } from './Input';
 import { Loop } from './Loop';
 import { TouchControls } from '../ui/TouchControls';
+import { materials } from '../materials/ProceduralMaterials';
+import type { ProceduralMaterials } from '../materials/ProceduralMaterials';
 
 /** Detecta aparelho prioritariamente de toque (celular/tablet). */
 function detectTouch(): boolean {
@@ -52,6 +54,8 @@ export interface GameDebugState {
   };
   colliders: number;
   portalPrompt: string | null;
+  /** FASE 2 — telemetria das texturas/materiais procedurais. */
+  materials: ReturnType<ProceduralMaterials['stats']>;
 }
 
 /**
@@ -147,6 +151,10 @@ export class Game {
 
     this.loop = new Loop((dt) => this.update(dt));
     this.installDebugApi();
+
+    // Pré-compila os shaders PBR (inclusive arena/portal, fora do frustum) em
+    // segundo plano: evita o engasgo de compilação na primeira entrada na arena.
+    void this.renderer.compileAsync(this.scene, this.cameraRig.camera).catch(() => {});
   }
 
   start(): void {
@@ -321,6 +329,8 @@ export class Game {
   }
 
   private render(): void {
+    // Ajustes ao vivo dos materiais PBR (barato quando nada mudou).
+    materials.applyTuning(settings.materials);
     this.renderer.render(this.scene, this.cameraRig.camera);
   }
 
@@ -395,6 +405,7 @@ export class Game {
       },
       colliders: this.world.collision.colliders.length,
       portalPrompt: this.world.findPortal(this.player.position, this.zoneId)?.prompt ?? null,
+      materials: materials.stats(),
     };
   }
 
@@ -424,6 +435,7 @@ export class Game {
         settings.simulation.timeScale = clamp(v, 0.05, 2);
       },
       settings,
+      materials,
       world: this.world,
       player: this.player,
       combat: this.combat,

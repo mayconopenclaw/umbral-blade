@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { blockout as M } from '../materials/BlockoutMaterials';
+import { materials as M } from '../materials/ProceduralMaterials';
+import { cachedBoxGeometry } from '../world/primitives';
 import { clamp, damp, lerp, smoothstep, TAU } from '../utils/math';
 import type { PlayerState } from './types';
 
@@ -82,12 +83,20 @@ export class PlayerRig {
     this.root.add(this.spin);
     this.spin.add(this.body);
 
-    const suit = M.make('rig-suit', { color: 0x2b3446, roughness: 0.8 });
-    const suitDark = M.make('rig-suitDark', { color: 0x1c2230, roughness: 0.85 });
-    const armor = M.make('rig-armor', { color: 0x5f6d86, roughness: 0.42, metalness: 0.4 });
-    const armorDark = M.make('rig-armorDark', { color: 0x3a4559, roughness: 0.5, metalness: 0.35 });
-    const cloth = M.make('rig-cloth', { color: 0x7a1c2f, roughness: 0.86 });
-    const boot = M.make('rig-boot', { color: 0x12161f, roughness: 0.8 });
+    const suit = M.make('rig-suit', { set: 'cloth', color: 0x4c566e, roughness: 1 });
+    const suitDark = M.make('rig-suitDark', { set: 'cloth', color: 0x323b4f, roughness: 1 });
+    const armor = M.make('rig-armor', {
+      set: 'armor',
+      color: 0xaab6d0,
+      roughness: 0.85,
+      metalness: 1,
+      physical: true,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.35,
+    });
+    const armorDark = M.make('rig-armorDark', { set: 'armor', color: 0x6d7994, roughness: 1, metalness: 1 });
+    const cloth = M.make('rig-cloth', { set: 'cloth', color: 0xa82c40, roughness: 1 });
+    const boot = M.make('rig-boot', { set: 'cloth', color: 0x2c3140, roughness: 1 });
     const glow = M.make('rig-glow', {
       color: 0x0c1a22,
       roughness: 0.35,
@@ -95,9 +104,14 @@ export class PlayerRig {
       emissiveIntensity: 2.0,
     });
     const blade = M.make('rig-blade', {
-      color: 0xc6d1e2,
-      roughness: 0.3,
-      metalness: 0.3,
+      set: 'metal',
+      color: 0xd6e0f0,
+      roughness: 0.55,
+      metalness: 1,
+      physical: true,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.2,
+      normalScale: 0.6,
       emissive: 0x16323c,
       emissiveIntensity: 0.4,
     });
@@ -121,7 +135,7 @@ export class PlayerRig {
       ry = 0,
       rz = 0,
     ): THREE.Mesh => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      const mesh = new THREE.Mesh(cachedBoxGeometry(sx, sy, sz), mat);
       mesh.position.set(x, y, z);
       mesh.rotation.set(rx, ry, rz);
       mesh.castShadow = true;

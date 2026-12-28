@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { blockout as M } from '../materials/BlockoutMaterials';
+import { materials as M } from '../materials/ProceduralMaterials';
 import { mulberry32 } from '../utils/math';
-import { addBox, instanced, UNIT_BOX, UNIT_CYL, type InstanceXf } from './primitives';
+import { addBox, cachedCylinderGeometry, instanced, UNIT_BOX, type InstanceXf } from './primitives';
 import { buildPortal } from './Portal';
 import type { WorldCtx } from './World';
 
@@ -18,11 +18,27 @@ export function buildSpirit(ctx: WorldCtx): void {
   const C = ARENA_CENTER;
 
   // ── Piso circular ───────────────────────────────────────
-  const floor = new THREE.Mesh(
+  // Base (borda) + disco superior com UV planar em metros (textura PBR na
+  // escala correta; um CylinderGeometry comum esticaria a textura nos 42 m).
+  const floorBase = new THREE.Mesh(
     new THREE.CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS + 0.6, 0.6, 72),
-    M.arenaFloor,
+    M.arenaFloorTrim,
   );
-  floor.position.set(C.x, -0.3, C.z);
+  floorBase.position.set(C.x, -0.3, C.z);
+  floorBase.receiveShadow = true;
+  g.add(floorBase);
+
+  const floorGeo = new THREE.CircleGeometry(ARENA_RADIUS, 96);
+  floorGeo.rotateX(-Math.PI / 2);
+  {
+    const uv = floorGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (uv.getX(i) - 0.5) * ARENA_RADIUS * 2, (uv.getY(i) - 0.5) * ARENA_RADIUS * 2);
+    }
+    uv.needsUpdate = true;
+  }
+  const floor = new THREE.Mesh(floorGeo, M.arenaFloor);
+  floor.position.set(C.x, 0.001, C.z);
   floor.receiveShadow = true;
   g.add(floor);
 
@@ -56,7 +72,6 @@ export function buildSpirit(ctx: WorldCtx): void {
   instanced(g, UNIT_BOX, M.arenaRuneDim, rays, { cast: false, receive: false });
 
   // ── Pilares ao redor ────────────────────────────────────
-  const pillarGeo = new THREE.CylinderGeometry(0.8, 0.94, 1, 12);
   const pillarMat = M.arenaStone;
   const brokenIdx = new Set([3, 6]);
   for (let i = 0; i < 8; i++) {
@@ -66,7 +81,7 @@ export function buildSpirit(ctx: WorldCtx): void {
     if (brokenIdx.has(i)) {
       // Pilar tombado
       const len = 5.2;
-      const fallen = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.86, len, 12), pillarMat);
+      const fallen = new THREE.Mesh(cachedCylinderGeometry(0.78, 0.86, len, 12), pillarMat);
       fallen.rotation.z = Math.PI / 2;
       fallen.rotation.y = a + 0.35;
       fallen.position.set(C.x + Math.sin(a) * 13.2, 0.8, C.z + Math.cos(a) * 13.2);
@@ -80,10 +95,9 @@ export function buildSpirit(ctx: WorldCtx): void {
       continue;
     }
     const h = 4.6 + rng() * 3.4;
-    const pillar = new THREE.Mesh(pillarGeo, pillarMat);
-    pillar.scale.y = h;
+    const pillar = new THREE.Mesh(cachedCylinderGeometry(0.8, 0.94, h, 12), pillarMat);
     pillar.position.set(px, h / 2, pz);
-    pillar.rotation.y = rng() * 0.5;
+    pillar.rotation.y = rng() * Math.PI * 2;
     pillar.castShadow = true;
     pillar.receiveShadow = true;
     g.add(pillar);
@@ -92,6 +106,7 @@ export function buildSpirit(ctx: WorldCtx): void {
       ry: rng() * Math.PI,
       rx: (rng() - 0.5) * 0.16,
       rz: (rng() - 0.5) * 0.16,
+      uvShift: [rng() * 9, rng() * 9],
     });
     col.addBox(px, pz, 1.6, 1.6, h, 'pilar');
   }
@@ -103,7 +118,7 @@ export function buildSpirit(ctx: WorldCtx): void {
     const px = C.x + Math.sin(a) * r;
     const pz = C.z + Math.cos(a) * r;
     const h = 0.9 + rng() * 1.1;
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, h, 10), pillarMat);
+    const drum = new THREE.Mesh(cachedCylinderGeometry(0.62, 0.7, h, 10), pillarMat);
     drum.position.set(px, h / 2, pz);
     drum.rotation.y = rng() * Math.PI;
     drum.castShadow = true;
@@ -115,7 +130,6 @@ export function buildSpirit(ctx: WorldCtx): void {
   // ── Muralha circular em ruínas ──────────────────────────
   const WALL_R = 20.3;
   const SEGMENTS = 24;
-  const walls: InstanceXf[] = [];
   for (let i = 0; i < SEGMENTS; i++) {
     // i = 0 é o vão sul, onde o portal de retorno fica embutido
     if (i === 0 || i === 7 || i === 16 || i === 19) continue;
@@ -124,21 +138,17 @@ export function buildSpirit(ctx: WorldCtx): void {
     const pz = C.z + Math.cos(a) * WALL_R;
     const h = 2.7 + rng() * 2.9;
     const segLen = (Math.PI * 2 * WALL_R) / SEGMENTS - 0.35;
-    // Comprimento tangencial em X local (a rotação ry = a alinha o X local à tangente)
-    walls.push({
-      x: px,
-      y: h / 2,
-      z: pz,
-      sx: segLen,
-      sy: h,
-      sz: 1.5,
+    // Comprimento tangencial em X local (a rotação ry = a alinha o X local
+    // à tangente). Cada segmento é uma caixa própria com UVs em metros para a
+    // pedra PBR não esticar; 20 segmentos = 20 draw calls (barato).
+    addBox(g, M.arenaStone, px, h / 2, pz, segLen, h, 1.5, {
       ry: a,
+      uvShift: [rng() * 9, rng() * 9],
     });
     const cs = Math.abs(Math.cos(a));
     const sn = Math.abs(Math.sin(a));
     col.addBox(px, pz, segLen * cs + 1.5 * sn, segLen * sn + 1.5 * cs, h, 'muralha');
   }
-  instanced(g, UNIT_BOX, M.arenaStone, walls);
 
   // Parede de fundo atrás do portal de retorno
   addBox(g, M.arenaStone, C.x, 3.1, C.z + WALL_R + 0.2, 7.6, 6.4, 1.1);
@@ -154,12 +164,12 @@ export function buildSpirit(ctx: WorldCtx): void {
   g.add(inlay);
 
   const obeliskMat = M.make('obeliskFacet', {
-    color: 0x232840,
-    roughness: 0.66,
-    metalness: 0.14,
+    set: 'stone',
+    color: 0x55536e,
+    roughness: 0.85,
     flatShading: true,
   });
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 1.05, 5.5, 4), obeliskMat);
+  const shaft = new THREE.Mesh(cachedCylinderGeometry(0.42, 1.05, 5.5, 4), obeliskMat);
   shaft.rotation.y = Math.PI / 4;
   shaft.position.set(C.x, 1.66 + 2.75, C.z);
   shaft.castShadow = true;

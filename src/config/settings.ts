@@ -1,7 +1,8 @@
 /**
  * Parâmetros globais ajustáveis em tempo real (lil-gui / tecla H).
- * Valores iniciais da FASE 1 — blockout. Fases seguintes acrescentam
- * exposição/tonemapping, fog, materiais PBR, bloom etc. a este objeto.
+ * FASE 2: materiais PBR procedurais (tuning de normal/roughness/metalness,
+ * escala das texturas e clearcoat molhado). Fases seguintes acrescentam
+ * exposição/tonemapping, IBL, fog, partículas, bloom etc. a este objeto.
  */
 export interface Settings {
   simulation: {
@@ -54,6 +55,14 @@ export interface Settings {
     arena: number;
     shadowRadius: number;
   };
+  /** FASE 2 — ajuste ao vivo dos materiais PBR procedurais. */
+  materials: {
+    normalStrength: number;
+    roughnessScale: number;
+    metalnessScale: number;
+    textureScale: number;
+    wetClearcoat: number;
+  };
   debug: {
     showColliders: boolean;
     showHud: boolean;
@@ -105,11 +114,18 @@ export const settings: Settings = {
     maxPitch: 0.85,
   },
   lights: {
-    hemi: 0.95,
-    dir: 2.55,
-    fill: 0.55,
+    hemi: 1.05,
+    dir: 2.45,
+    fill: 0.3,
     arena: 110,
     shadowRadius: 21,
+  },
+  materials: {
+    normalStrength: 1,
+    roughnessScale: 1,
+    metalnessScale: 1,
+    textureScale: 1,
+    wetClearcoat: 1,
   },
   debug: {
     showColliders: false,

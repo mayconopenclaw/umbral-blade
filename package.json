@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5179",
     "test": "node tests/playtest.mjs",
-    "test:mobile": "node tests/mobile.mjs"
+    "test:mobile": "node tests/mobile.mjs",
+    "test:pbr": "node tests/phase2-probe.mjs"
   },
   "dependencies": {
     "lil-gui": "^0.21.0",

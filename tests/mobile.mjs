@@ -202,9 +202,36 @@ try {
   log.sprintOn = await page.evaluate(() => document.querySelector('.t-sprint').classList.contains('on'));
   await tapButton(page, '.t-sprint');
 
+  // Espera o loop assentar (compilação de shader/primeiro frame da arena) e
+  // mede FPS por rAF, além do FPS suavizado do loop.
+  await page.waitForTimeout(900);
+  const fpsRaf = await page.evaluate(
+    () =>
+      new Promise((res) => {
+        let n = 0;
+        const t0 = performance.now();
+        const tick = () => {
+          n++;
+          const el = performance.now() - t0;
+          if (el < 1000) requestAnimationFrame(tick);
+          else res((n * 1000) / el);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  const mdbg = await dbg(page);
+  log.pbr = {
+    sets: mdbg.materials.sets,
+    textures: mdbg.materials.textures,
+    generationMs: mdbg.materials.generationMs,
+    physical: mdbg.materials.physical,
+    withNormalMap: mdbg.materials.withNormalMap,
+    renderTextures: mdbg.render.textures,
+  };
   log.perf = {
-    fps: +(await dbg(page)).fps.toFixed(1),
-    render: (await dbg(page)).render,
+    fps: +mdbg.fps.toFixed(1),
+    fpsRaf: +fpsRaf.toFixed(1),
+    render: mdbg.render,
     camDist: +(await dbg(page)).camera.dist.toFixed(2),
     camFov: +(await dbg(page)).camera.fov.toFixed(1),
   };
