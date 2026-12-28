@@ -221,6 +221,7 @@ try {
   );
   const mdbg = await dbg(page);
   log.phase4 = mdbg.fx;
+  log.phase5 = mdbg.post;
   log.phase3 = {
     toneMapping: mdbg.render.toneMapping,
     exposure: mdbg.render.exposure,

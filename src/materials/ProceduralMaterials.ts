@@ -418,7 +418,7 @@ export class ProceduralMaterials {
       roughness: 0.8,
       metalness: 1,
       emissive: 0xcfe2ff,
-      emissiveIntensity: 2.4,
+      emissiveIntensity: 1.85,
     });
   }
   get signCyan() {

@@ -178,7 +178,7 @@ export function buildCity(ctx: WorldCtx): void {
         height: 4.8,
         radius: 1.85,
         color: 0xcfe0ff,
-        strength: 1.0,
+        strength: 0.82,
         seed: rng(),
       });
     }

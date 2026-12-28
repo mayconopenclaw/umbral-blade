@@ -19,7 +19,7 @@ export class DebugGui {
 
   constructor(hooks: DebugGuiHooks) {
     this.hooks = hooks;
-    const gui = new GUI({ title: 'Fase 4 — Ajustes ao vivo (H)', width: 300 });
+    const gui = new GUI({ title: 'Fase 5 — Ajustes ao vivo (H)', width: 300 });
     this.gui = gui;
     const el = gui.domElement;
     el.style.position = 'fixed';
@@ -116,6 +116,46 @@ export class DebugGui {
       )
       .name('Resetar atmosfera');
     atmo.close();
+
+    // ── Pós-processamento (Fase 5) ───────────────────────
+    const post = gui.addFolder('Pós-processamento');
+    post.add(settings.post, 'enabled').name('Ligado');
+    post.add(settings.post, 'ao', 0, 5, 0.1).name('SSAO — intensidade (0 desliga)');
+    post.add(settings.post, 'aoRadius', 0.2, 4, 0.05).name('SSAO — raio (m)');
+    post.add(settings.post, 'bloom', 0, 2, 0.02).name('Bloom');
+    post.add(settings.post, 'bloomThreshold', 0.5, 1.6, 0.02).name('Bloom — threshold HDR');
+    post.add(settings.post, 'bloomRadius', 0, 1, 0.02).name('Bloom — raio');
+    post.add(settings.post, 'motionBlur', 0, 1, 0.02).name('Motion blur (velocidade)');
+    post.add(settings.post, 'vignette', 0, 1, 0.02).name('Vinheta');
+    post.add(settings.post, 'grain', 0, 1, 0.02).name('Grão de filme');
+    post.add(settings.post, 'saturation', 0.5, 1.5, 0.01).name('Saturação');
+    post.add(settings.post, 'contrast', 0.7, 1.4, 0.01).name('Contraste');
+    post.add(settings.post, 'temperature', -1, 1, 0.02).name('Tonalidade (−frio/+magenta)');
+    post.add(settings.post, 'aa', ['smaa', 'fxaa', 'none']).name('Antialiasing');
+    post
+      .add(
+        {
+          reset: () => {
+            settings.post.enabled = true;
+            settings.post.ao = 5.0;
+            settings.post.aoRadius = 2.2;
+            settings.post.bloom = 0.24;
+            settings.post.bloomThreshold = 1.25;
+            settings.post.bloomRadius = 0.32;
+            settings.post.motionBlur = 0.5;
+            settings.post.vignette = 0.18;
+            settings.post.grain = 0.1;
+            settings.post.saturation = 1.05;
+            settings.post.contrast = 1.05;
+            settings.post.temperature = 0;
+            settings.post.aa = 'smaa';
+            gui.controllersRecursive().forEach((c) => c.updateDisplay());
+          },
+        },
+        'reset',
+      )
+      .name('Resetar pós-processamento');
+    post.close();
 
     // ── Clima e efeitos (Fase 4) ─────────────────────────
     const fx = gui.addFolder('Clima e efeitos');

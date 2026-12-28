@@ -11,10 +11,13 @@
     "test:mobile": "node tests/mobile.mjs",
     "test:pbr": "node tests/phase2-probe.mjs",
     "test:sky": "node tests/phase3-probe.mjs",
-    "test:fx": "node tests/phase4-probe.mjs"
+    "test:fx": "node tests/phase4-probe.mjs",
+    "test:post": "node tests/phase5-probe.mjs"
   },
   "dependencies": {
     "lil-gui": "^0.21.0",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
     "three": "^0.188.0"
   },
   "devDependencies": {

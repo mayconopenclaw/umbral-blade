@@ -76,6 +76,7 @@ try {
     renderTextures: log.before.render.textures,
   };
   log.phase4 = await dbg().then((d) => d.fx);
+  log.phase5 = (await dbg()).post;
   log.phase3 = await page.evaluate(() => {
     const TG = window.__UMBRAL__;
     const scene = TG.lighting.hemi.parent;
@@ -240,6 +241,42 @@ try {
   });
   await page.waitForTimeout(250);
   log.pbrReset = await page.evaluate(() => window.__UMBRAL__.materials.probe());
+
+  // Ajuste ao vivo da Fase 5 (pós-processamento)
+  await page.evaluate(() => {
+    const p = window.__UMBRAL__.settings.post;
+    p.bloom = 0.8;
+    p.bloomThreshold = 0.7;
+    p.ao = 1.5;
+    p.saturation = 0.8;
+    p.aa = 'fxaa';
+    p.enabled = false;
+  });
+  await page.waitForTimeout(350);
+  log.phase5Tuned = await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    const s = TG.post.stats();
+    return {
+      enabled: s.enabled,
+      aa: s.aa,
+      bloom: s.bloom.strength,
+      threshold: s.bloom.threshold,
+      ao: s.ao.intensity,
+      saturation: s.grade.saturation,
+      smaa: s.passes.find((x) => x.name === 'SMAA').enabled,
+      fxaa: s.passes.find((x) => x.name === 'FXAA').enabled,
+    };
+  });
+  await page.evaluate(() => {
+    const p = window.__UMBRAL__.settings.post;
+    p.enabled = true;
+    p.bloom = 0.24;
+    p.bloomThreshold = 1.25;
+    p.ao = 5.0;
+    p.saturation = 1.05;
+    p.aa = 'smaa';
+  });
+  await page.waitForTimeout(300);
 
   // Ajuste ao vivo da Fase 4 (chuva, respingos, poças, reflexo, SSS)
   await page.evaluate(() => {
