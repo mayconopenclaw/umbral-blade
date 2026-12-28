@@ -42,6 +42,58 @@ export const MotionBlurShader = {
   `,
 };
 
+/** Sharpening adaptativo estilo CAS (contrast-adaptive sharpening), em sRGB. */
+export const CasShader = {
+  name: 'CasShader',
+  uniforms: {
+    tDiffuse: { value: null as unknown },
+    uSharpness: { value: 0.35 },
+    uTexel: { value: null as unknown },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uSharpness;
+    uniform vec2 uTexel;
+    varying vec2 vUv;
+
+    vec3 tap(float dx, float dy) {
+      return texture2D(tDiffuse, vUv + vec2(dx, dy) * uTexel).rgb;
+    }
+
+    void main() {
+      vec3 e = tap(0.0, 0.0);
+      if (uSharpness < 0.01) {
+        gl_FragColor = vec4(e, 1.0);
+        return;
+      }
+      vec3 a = tap(-1.0, -1.0);
+      vec3 b = tap(0.0, -1.0);
+      vec3 c = tap(1.0, -1.0);
+      vec3 d = tap(-1.0, 0.0);
+      vec3 f = tap(1.0, 0.0);
+      vec3 g = tap(-1.0, 1.0);
+      vec3 h = tap(0.0, 1.0);
+      vec3 i = tap(1.0, 1.0);
+
+      // Blur de cruz (1,2,1) para a diferença de alta frequência.
+      vec3 blur = (b + d + f + h) * 0.2 + e * 0.2;
+      // Amplifica só o contraste local; o clamp no min/max 3x3 (princípio do
+      // CAS) evita halos/overshoot nas bordas.
+      vec3 sharp = e + (e - blur) * (uSharpness * 2.4);
+      vec3 mn = min(min(min(a, b), min(c, d)), min(min(e, f), min(min(g, h), i)));
+      vec3 mx = max(max(max(a, b), max(c, d)), max(max(e, f), max(max(g, h), i)));
+      gl_FragColor = vec4(clamp(sharp, mn, mx), 1.0);
+    }
+  `,
+};
+
 /** Color grading + vinheta + grão, aplicado depois do OutputPass (sRGB). */
 export const GradeShader = {
   name: 'GradeShader',

@@ -417,8 +417,9 @@ export class ProceduralMaterials {
       color: 0x4a5262,
       roughness: 0.8,
       metalness: 1,
-      emissive: 0xcfe2ff,
-      emissiveIntensity: 1.85,
+      // FASE 5.1 — aceso azul-frio em vez de branco (não clipa no bloom).
+      emissive: 0xb4d0ff,
+      emissiveIntensity: 1.5,
     });
   }
   get signCyan() {

@@ -26,7 +26,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { N8AOPass } from 'n8ao';
 import type { Settings } from '../config/settings';
-import { GradeShader, MotionBlurShader } from './shaders';
+import { CasShader, GradeShader, MotionBlurShader } from './shaders';
 
 export interface PostStats {
   enabled: boolean;
@@ -37,6 +37,7 @@ export interface PostStats {
   bloom: { strength: number; threshold: number; radius: number; resolution: [number, number] };
   motion: number;
   grade: { contrast: number; saturation: number; temperature: number; vignette: number; grain: number };
+  sharpen: number;
 }
 
 export class PostFx {
@@ -46,6 +47,7 @@ export class PostFx {
   readonly motionPass: ShaderPass;
   readonly outputPass: OutputPass;
   readonly gradePass: ShaderPass;
+  readonly casPass: ShaderPass;
   readonly smaaPass: SMAAPass;
   readonly fxaaPass: FXAAPass;
 
@@ -111,6 +113,11 @@ export class PostFx {
     this.gradePass = new ShaderPass(GradeShader as unknown as { uniforms: Record<string, THREE.IUniform> });
     composer.addPass(this.gradePass);
 
+    // 4.5) Sharpening adaptativo (CAS) — compensa o haze do bloom/fog
+    this.casPass = new ShaderPass(CasShader as unknown as { uniforms: Record<string, THREE.IUniform> });
+    this.casPass.uniforms.uTexel.value = new THREE.Vector2(1 / 1440, 1 / 900);
+    composer.addPass(this.casPass);
+
     // 5) Antialiasing final
     this.smaaPass = new SMAAPass();
     this.fxaaPass = new FXAAPass();
@@ -134,6 +141,9 @@ export class PostFx {
     const pr = this.renderer.getPixelRatio();
     this.composer.setPixelRatio(pr);
     this.composer.setSize(Math.max(1, width), Math.max(1, height));
+    const w = Math.max(1, width * pr);
+    const h = Math.max(1, height * pr);
+    (this.casPass.uniforms.uTexel.value as THREE.Vector2).set(1 / w, 1 / h);
   }
 
   /** Sincroniza o painel com os passes (barato; só escreve uniforms). */
@@ -156,6 +166,8 @@ export class PostFx {
     g.uVignette.value = p.vignette;
     g.uGrain.value = p.grain;
     g.uTime.value = time;
+
+    this.casPass.uniforms.uSharpness.value = p.sharpen;
 
     if (p.aa !== this.lastAA) this.applyStaticSettings();
   }
@@ -180,6 +192,7 @@ export class PostFx {
         { name: 'MotionBlur', enabled: this.motionPass.enabled },
         { name: 'Output', enabled: this.outputPass.enabled },
         { name: 'Grade', enabled: this.gradePass.enabled },
+        { name: 'CAS', enabled: this.casPass.enabled },
         { name: 'SMAA', enabled: this.smaaPass.enabled },
         { name: 'FXAA', enabled: this.fxaaPass.enabled },
       ],
@@ -203,6 +216,7 @@ export class PostFx {
         vignette: p.vignette,
         grain: p.grain,
       },
+      sharpen: p.sharpen,
     };
   }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { settings } from '../config/settings';
+import { createContactShadow } from '../fx/ContactShadows';
 import {
   HEAVY_ATTACK,
   LIGHT_CHAIN,
@@ -83,6 +84,8 @@ export class Player {
     this.motor.setPosition(spawn.x, zone.groundAt(spawn.x, spawn.z), spawn.z);
     this.rig.place(spawn.x, spawn.y, spawn.z, this.yaw);
     scene.add(this.rig.root);
+    // FASE 5.1 — sombra de contato (blob) para assentar os pés no chão.
+    this.rig.root.add(createContactShadow(1.6, 0.62));
   }
 
   bindCombat(combat: CombatSystem): void {

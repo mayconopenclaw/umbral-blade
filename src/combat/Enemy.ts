@@ -5,6 +5,7 @@ import type { Player } from '../player/Player';
 import type { ZoneDef } from '../world/World';
 import { clamp, damp, dampAngle } from '../utils/math';
 import { EnemyRig } from './EnemyRig';
+import { createContactShadow } from '../fx/ContactShadows';
 import type { EnemySnapshot, EnemyState } from './types';
 import type { CombatSystem } from './CombatSystem';
 
@@ -65,6 +66,8 @@ export class Enemy {
     this.rig = new EnemyRig(scale);
     this.rig.place(this.pos.x, this.pos.y, this.pos.z, this.yaw);
     scene.add(this.rig.root);
+    // FASE 5.1 — sombra de contato (blob), um pouco maior para os inimigos.
+    this.rig.root.add(createContactShadow(1.85, 0.6));
   }
 
   get x(): number {

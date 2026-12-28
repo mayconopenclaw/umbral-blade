@@ -102,6 +102,7 @@ await page.evaluate(() => {
   p.ao = 1;
   p.saturation = 0.8;
   p.temperature = 0.6;
+  p.sharpen = 0.9;
   p.aa = 'fxaa';
 });
 await page.waitForTimeout(400);
@@ -113,6 +114,7 @@ await page.evaluate(() => {
   p.ao = 5.0;
   p.saturation = 1.05;
   p.temperature = 0;
+  p.sharpen = 0.35;
   p.aa = 'smaa';
 });
 await page.waitForTimeout(300);

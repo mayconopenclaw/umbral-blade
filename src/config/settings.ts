@@ -79,6 +79,8 @@ export interface Settings {
     grain: number;
     saturation: number;
     contrast: number;
+    /** Sharpening adaptativo (estilo CAS) compensando o haze do pós. */
+    sharpen: number;
     /** Balanço tonal: negativo esfria (ciano), positivo puxa magenta. */
     temperature: number;
     /** 'smaa' | 'fxaa' | 'none' */
@@ -181,7 +183,7 @@ export const settings: Settings = {
     hemi: 0.72,
     dir: 2.0,
     fill: 0.18,
-    arena: 88,
+    arena: 66,
     shadowRadius: 21,
     shadowBias: -0.0004,
     shadowNormalBias: 0.05,
@@ -195,9 +197,10 @@ export const settings: Settings = {
     bloomRadius: 0.32,
     motionBlur: 0.5,
     vignette: 0.18,
-    grain: 0.1,
+    grain: 0.08,
     saturation: 1.05,
     contrast: 1.05,
+    sharpen: 0.35,
     temperature: 0,
     aa: 'smaa',
   },
