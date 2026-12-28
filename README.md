@@ -1,15 +1,16 @@
-# Lâmina do Umbral — Fase 2 (Core Gameplay + Materiais PBR Procedurais)
+# Lâmina do Umbral — Fase 3 (Core + PBR + Céu, IBL, Sombras e Neblina)
 
 RPG de ação em 3ª pessoa, no navegador, com Three.js + Vite + TypeScript modular.
 **Fase 1** entregou loop, controles, física/colisões, câmera, combate base, HUD e
-blockout da cidade em ruínas + arena espiritual. **Fase 2** (esta entrega)
-substitui a paleta chapada por **materiais PBR 100% procedurais**: 13 conjuntos de
-albedo + normal + ORM (roughness/metalness) gerados em código com Perlin/FBM/
-Worley tileable, aplicados na escala correta em todas as superfícies.
+blockout da cidade em ruínas + arena espiritual. **Fase 2** trocou a paleta
+chapada por materiais PBR 100% procedurais. **Fase 3** (esta entrega) adiciona
+**ACESFilmicToneMapping + exposição**, **céu procedural** com nuvens de tempestade,
+estrelas e relâmpagos, **IBL via PMREM** (o próprio céu + cartões de luz coloridos),
+**sombras suaves** com bias ajustável e **neblina exponencial (FogExp2)** azul-violeta.
 
-> **Ainda sem pós-processamento, IBL, céu procedural, neblina, chuva ou reflexos**
-> — isso pertence às Fases 3–5. O tone mapping continua o padrão do Three (sem
-> ACES) e os FX de combate seguem sendo formas aditivas simples.
+> **Ainda sem pós-processamento** (SSAO/bloom/AA), chuva/partículas, poças
+> reflexivas, volumetria ou SSS — isso pertence às Fases 4–5. Os FX de combate
+> seguem sendo formas aditivas simples.
 
 ## Rodar
 
@@ -77,6 +78,35 @@ npm run preview        # Vite preview em 0.0.0.0:5179 (build de produção)
 O servidor escuta em todas as interfaces: acesse `http://<IP-da-máquina>:5179`
 no celular/PC da mesma rede (ou pelo IP Tailscale, se estiver no tailnet).
 `npm run dev` também aceita `--host` e serve em `0.0.0.0:5179`.
+
+## FASE 3 — Iluminação, céu e sombras
+
+- **Pipeline de cor:** `renderer.outputColorSpace = SRGBColorSpace`,
+  `ACESFilmicToneMapping` e `toneMappingExposure` (1,22) ajustável ao vivo.
+  Texturas de albedo seguem em sRGB; normais/ORM em espaço linear.
+- **Céu procedural (`SkyDome.ts`):** domo invertido com shader GLSL próprio —
+  gradiente índigo→violeta, nuvens de tempestade em FBM com domain warping
+  (núcleo escuro + borda iluminada, deriva lenta), brilho ciano/magenta no
+  horizonte, estrelas nas brechas e **relâmpagos** eventuais (clarão duplo,
+  sem som). Inclui os chunks de tonemapping/colorspace, então recebe ACES no
+  canvas e sai linear quando renderizado para o PMREM.
+- **IBL via PMREMGenerator:** `fromScene` de uma cena só com o céu + 5 cartões
+  HDR ciano/magenta/âmbar no horizonte → `scene.environment` (o mesmo céu que se
+  vê é o que reflete nos metais e no asfalto molhado). `scene.environmentIntensity`
+  ajustável (1,1). Geração leva ~36–80 ms.
+- **Luzes:** direcional principal fria (2048² desktop / 1024² mobile) com
+  sombras suaves acompanhando o jogador (frustum ±21 m), `HemisphereLight` de
+  preenchimento, rim magenta mais contido e luz pontual da arena.
+  *Nota de versão:* no Three r188 `PCFSoftShadowMap` foi removido e fundido no
+  `PCFShadowMap`, que agora usa disco de Vogel + `shadow.radius` (2,5) — é o PCF
+  suave moderno equivalente. `bias = -0,0004` e `normalBias = 0,05` (ajustáveis).
+- **Neblina:** `FogExp2` cor `#1c2646`, densidade 0,011 (0–0,03 no painel);
+  o domo do céu e os materiais aditivos de FX ficam fora da neblina (`fog:false`)
+  para não lavar o brilho.
+- **Painel H → Céu e atmosfera:** exposição, IBL/ambiente, densidade e cor da
+  neblina, cobertura e velocidade das nuvens, brilho do horizonte, estrelas,
+  relâmpagos e resetar. Em Iluminação: intensidades, raio/bias/normal bias do
+  shadow map e ligar/desligar sombras.
 
 ## FASE 2 — Materiais PBR procedurais
 
@@ -195,8 +225,8 @@ src/
     TextureSets.ts         13 geradores: asfalto, calçada, tijolo, pedra, metal…
     ProceduralMaterials.ts biblioteca PBR, clearcoat, tint e tuning ao vivo
   lighting/
-    Lighting.ts            hemisphere + direcional (sombra) + rim + luz da arena
-                           (Fase 3 troca por céu/IBL/ACES/PCFSoft/fog)
+    Lighting.ts            céu, IBL/PMREM, FogExp2, direcional com sombra, rim, arena
+    SkyDome.ts             shader do céu (nuvens, estrelas, horizonte, relâmpagos)
   ui/
     Hud.ts                 HUD em DOM e overlay
     DebugGui.ts            painel lil-gui
@@ -205,20 +235,22 @@ src/
   postprocessing/          (reservado para EffectComposer — Fase 5)
   utils/math.ts            clamp, damp, ângulos, RNG determinístico
 tests/
-  playtest.mjs             playthrough dirigido desktop + checagem PBR/tuning
+  playtest.mjs             playthrough dirigido desktop + checagem PBR/Fase 3/tuning
   mobile.mjs               playthrough dirigido mobile (retrato + paisagem)
   phase2-probe.mjs         capturas de material + telemetria das texturas
+  phase3-probe.mjs         capturas de céu/luz/neblina + telemetria ACES/IBL/fog
   perf-probe.mjs           FPS por rAF em retrato (cidade/arena)
   smoke.mjs                smoke test de boot
 ```
 
 ## Ajustes ao vivo (H)
 
+- **Céu e atmosfera (Fase 3)**: exposição (ACES), IBL/ambiente, densidade e cor da neblina, cobertura e velocidade das nuvens, brilho do horizonte, estrelas, relâmpagos e resetar.
 - **Materiais PBR (Fase 2)**: força do relevo (normal), asfalto/piso molhado (clearcoat), escala de rugosidade, escala de metalicidade, escala das texturas e resetar.
 - **Simulação**: velocidade do tempo, hitstop.
 - **Jogador**: velocidades, aceleração, esquiva (impulso/duração/custo), custos e regeneração.
 - **Câmera**: FOV base, distância, ombro, altura, damping, sensibilidade, FOV de corrida/combate, zoom de habilidade, tremor.
-- **Iluminação**: hemisphere, direcional, rim magenta, luz da arena, raio da sombra, ligar/desligar sombras.
+- **Iluminação**: hemisphere, direcional, rim magenta, luz da arena, raio da sombra, shadow bias, normal bias, ligar/desligar sombras.
 - **Debug**: pixel ratio máximo, mostrar colisores (wireframe), mostrar HUD, invulnerável, resetar jogador.
 
 ## Telemetria / debug
@@ -242,6 +274,7 @@ npm run build && npm run preview &    # build de produção em 0.0.0.0:5179
 npm test                              # desktop: Playwright (Chromium + Vulkan/RTX)
 npm run test:mobile                   # mobile: emulação iPhone 390×844 + 844×390
 npm run test:pbr                      # capturas de material + telemetria PBR
+npm run test:sky                      # capturas de céu/luz/neblina + telemetria Fase 3
 ```
 
 O playtest desktop inicia o jogo, caminha, valida colisão contra prédio, executa
@@ -257,22 +290,27 @@ alternância de corrida, botões dentro da viewport em paisagem e ausência de
 erros de console.
 
 Última medição local (Chromium headless, ANGLE/Vulkan, RTX 3070, build de
-produção): desktop 1440×900 **60 FPS**, ~761 draw calls, ~24,2 mil triângulos,
-42 texturas em memória (39 procedurais + 3 do Three), geração das texturas
-~1,3–1,4 s; mobile emulado 390×844@2x **60 FPS** (FPS por rAF 60,3), ~403 draw
-calls, 12,8 mil triângulos. O playtest valida PBR: 13 conjuntos, 39 texturas,
-95 materiais (10 `MeshPhysicalMaterial`, 85 com normal map); com o painel,
-`normalScale` 1→2, repeat do asfalto 1/2,4→1/4,8, clearcoat 0,55→0,11 e a
-máscara de janela permanece em repeat 1. Tudo com 0 erros de console.
+produção): desktop 1440×900 **60 FPS**, ~712 draw calls, ~26,4 mil triângulos,
+43 texturas em memória (39 procedurais + 3 do Three + IBL), geração das texturas
+~1,4 s e IBL ~36–80 ms, `ready` ~1,8 s; mobile emulado 390×844@2x **60 FPS**
+(FPS por rAF 60,2), ~404 draw calls, 15 mil triângulos, shadow map 1024².
+O playtest valida a Fase 3: `toneMapping = ACESFilmic`, exposição 1,22,
+`outputColorSpace = srgb`, `FogExp2` 0,011 `#1c2646`, `environment` presente
+(intensidade 1,1), sombra `PCF (soft)` 2048² com `bias -0,0004`,
+`normalBias 0,05`, `radius 2,5`, céu no grafo da cena; com o painel,
+exposição 1,55, neblina 0,021 e IBL 0,5 respondem na hora. PBR: 13 conjuntos,
+39 texturas, 95 materiais (10 `MeshPhysicalMaterial`, 85 com normal map).
+Tudo com 0 erros de console.
 
 > O FPS mobile foi medido em emulação no GPU da RTX 3070, não em celular real.
 > Em GPU intermediária o custo deve ficar dominado por draw calls + preenchimento
-> PBR; a pré-compilação de shaders evita o engasgo de entrada na arena.
+> PBR + sombra PCF; a pré-compilação de shaders evita o engasgo de entrada na arena.
+> O céu procedural é estilizado (nuvens FBM com bordas low-poly assumidas), não
+> fotorrealista; a leitura de "tempestade fechada" ainda pode ser intensificada
+> no painel (cobertura de nuvens).
 
 ## Próximas fases (não incluídas)
 
-- **Fase 3** — ACESFilmic + gestão de cor, céu procedural, IBL via PMREM, PCFSoft
-  com bias, hemisphere de preenchimento e `FogExp2`.
 - **Fase 4** — chuva/partículas, poças reflexivas (Fresnel/Reflector), luz
   volumétrica, SSS aproximado, rasgos ciano/magenta no céu.
 - **Fase 5** — EffectComposer: SSAO/N8AO, bloom seletivo, motion/FOV dinâmico,

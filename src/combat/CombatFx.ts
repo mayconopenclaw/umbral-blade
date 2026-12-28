@@ -135,6 +135,7 @@ export class CombatFx {
 
   private makeAdditive(color: number, opacity: number, vertexColors = false): THREE.MeshBasicMaterial {
     return new THREE.MeshBasicMaterial({
+      fog: false,
       color,
       transparent: true,
       opacity,

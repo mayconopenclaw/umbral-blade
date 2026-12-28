@@ -75,6 +75,27 @@ try {
     withNormalMap: log.before.materials.withNormalMap,
     renderTextures: log.before.render.textures,
   };
+  log.phase3 = await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    const scene = TG.lighting.hemi.parent;
+    return {
+      toneMapping: TG.renderer.toneMapping,
+      exposure: TG.renderer.toneMappingExposure,
+      outputColorSpace: TG.renderer.outputColorSpace,
+      shadowMapType: TG.renderer.shadowMap.type,
+      fog: scene.fog ? { isFogExp2: scene.fog.isFogExp2, density: +scene.fog.density.toFixed(4), color: scene.fog.color.getHexString() } : null,
+      environment: !!scene.environment,
+      envIntensity: scene.environmentIntensity,
+      envMs: TG.dbg().atmosphere.envMs,
+      sunShadow: {
+        map: TG.lighting.sun.shadow.mapSize.x,
+        bias: TG.lighting.sun.shadow.bias,
+        normalBias: TG.lighting.sun.shadow.normalBias,
+        radius: TG.lighting.sun.shadow.radius,
+      },
+      skyMesh: !!TG.lighting.sky.mesh.parent,
+    };
+  });
   await shot('01-title');
 
   // ── Início ────────────────────────────────────────────
@@ -218,6 +239,31 @@ try {
   });
   await page.waitForTimeout(250);
   log.pbrReset = await page.evaluate(() => window.__UMBRAL__.materials.probe());
+
+  // Ajuste ao vivo da Fase 3 (exposição, neblina, IBL)
+  await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    TG.settings.render.exposure = 1.55;
+    TG.settings.atmosphere.fogDensity = 0.021;
+    TG.settings.atmosphere.envIntensity = 0.5;
+  });
+  await page.waitForTimeout(300);
+  log.phase3Tuned = await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    const scene = TG.lighting.hemi.parent;
+    return {
+      exposure: TG.renderer.toneMappingExposure,
+      fogDensity: +scene.fog.density.toFixed(4),
+      envIntensity: scene.environmentIntensity,
+    };
+  });
+  await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    TG.settings.render.exposure = 1.22;
+    TG.settings.atmosphere.fogDensity = 0.011;
+    TG.settings.atmosphere.envIntensity = 1.1;
+  });
+  await page.waitForTimeout(250);
   await page.keyboard.press('KeyH');
   await page.waitForTimeout(250);
   log.guiClosed = await dbg();

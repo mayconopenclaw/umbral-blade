@@ -19,7 +19,7 @@ export class DebugGui {
 
   constructor(hooks: DebugGuiHooks) {
     this.hooks = hooks;
-    const gui = new GUI({ title: 'Fase 2 — Ajustes ao vivo (H)', width: 300 });
+    const gui = new GUI({ title: 'Fase 3 — Ajustes ao vivo (H)', width: 300 });
     this.gui = gui;
     const el = gui.domElement;
     el.style.position = 'fixed';
@@ -85,6 +85,38 @@ export class DebugGui {
       .name('Resetar materiais');
     mat.close();
 
+    // ── Céu, IBL e neblina (Fase 3) ──────────────────────
+    const atmo = gui.addFolder('Céu e atmosfera');
+    atmo.add(settings.render, 'exposure', 0.4, 2.4, 0.02).name('Exposição (ACES)');
+    atmo.add(settings.atmosphere, 'envIntensity', 0, 2.5, 0.02).name('IBL / ambiente');
+    atmo.add(settings.atmosphere, 'fogDensity', 0, 0.03, 0.0005).name('Neblina (densidade)');
+    atmo.addColor(settings.atmosphere, 'fogColor').name('Neblina (cor)');
+    atmo.add(settings.atmosphere, 'cloudCover', 0.2, 0.9, 0.01).name('Cobertura de nuvens');
+    atmo.add(settings.atmosphere, 'cloudSpeed', 0, 2, 0.02).name('Velocidade das nuvens');
+    atmo.add(settings.atmosphere, 'horizonGlow', 0, 2.5, 0.02).name('Brilho do horizonte');
+    atmo.add(settings.atmosphere, 'starIntensity', 0, 2, 0.02).name('Estrelas');
+    atmo.add(settings.atmosphere, 'lightning', 0, 2, 0.02).name('Relâmpagos');
+    atmo
+      .add(
+        {
+          reset: () => {
+            settings.render.exposure = 1.22;
+            settings.atmosphere.envIntensity = 1.1;
+            settings.atmosphere.fogDensity = 0.011;
+            settings.atmosphere.fogColor = '#1c2646';
+            settings.atmosphere.cloudCover = 0.66;
+            settings.atmosphere.cloudSpeed = 0.4;
+            settings.atmosphere.horizonGlow = 1;
+            settings.atmosphere.starIntensity = 0.55;
+            settings.atmosphere.lightning = 0.7;
+            gui.controllersRecursive().forEach((c) => c.updateDisplay());
+          },
+        },
+        'reset',
+      )
+      .name('Resetar atmosfera');
+    atmo.close();
+
     // ── Iluminação ───────────────────────────────────────
     const light = gui.addFolder('Iluminação');
     light.add(settings.lights, 'hemi', 0, 2.5, 0.02).name('Hemisphere');
@@ -92,6 +124,8 @@ export class DebugGui {
     light.add(settings.lights, 'fill', 0, 2.5, 0.02).name('Rim magenta');
     light.add(settings.lights, 'arena', 0, 160, 1).name('Luz da arena');
     light.add(settings.lights, 'shadowRadius', 8, 40, 0.5).name('Raio da sombra');
+    light.add(settings.lights, 'shadowBias', -0.003, 0, 0.00005).name('Shadow bias');
+    light.add(settings.lights, 'shadowNormalBias', 0, 0.2, 0.005).name('Normal bias');
     light.add(settings.render, 'shadows').name('Sombras');
     light.close();
 

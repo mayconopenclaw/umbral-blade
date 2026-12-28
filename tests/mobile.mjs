@@ -220,6 +220,13 @@ try {
       }),
   );
   const mdbg = await dbg(page);
+  log.phase3 = {
+    toneMapping: mdbg.render.toneMapping,
+    exposure: mdbg.render.exposure,
+    shadowType: mdbg.render.shadowType,
+    shadowRadius: mdbg.render.shadowRadius,
+    atmosphere: mdbg.atmosphere,
+  };
   log.pbr = {
     sets: mdbg.materials.sets,
     textures: mdbg.materials.textures,

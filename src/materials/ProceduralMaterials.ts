@@ -249,8 +249,8 @@ export class ProceduralMaterials {
       set: 'asphalt',
       color: 0x5c6272,
       physical: true,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.32,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.4,
       wet: true,
     });
   }
@@ -259,8 +259,8 @@ export class ProceduralMaterials {
       set: 'asphalt',
       color: 0x444a59,
       physical: true,
-      clearcoat: 0.4,
-      clearcoatRoughness: 0.38,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.44,
       wet: true,
     });
   }
@@ -448,8 +448,8 @@ export class ProceduralMaterials {
       set: 'arenaFloor',
       color: 0x666484,
       physical: true,
-      clearcoat: 0.4,
-      clearcoatRoughness: 0.45,
+      clearcoat: 0.3,
+      clearcoatRoughness: 0.52,
       wet: true,
     });
   }
@@ -503,6 +503,8 @@ export class ProceduralMaterials {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
+      // FX aditivos não entram na neblina (senão o fog "soma" cor e lava o brilho).
+      fog: false,
     });
   }
 }

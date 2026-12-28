@@ -26,7 +26,7 @@ const TEMPLATE = /* html */ `
   <div id="hud">
     <div class="hud-top">
       <div class="brand">
-        <span class="brand-kicker">UMBRAL BLADE · FASE 2</span>
+        <span class="brand-kicker">UMBRAL BLADE · FASE 3</span>
         <span class="brand-zone" id="hud-zone">Setor 7 — Rua das Cinzas</span>
       </div>
       <div class="hud-right">
@@ -98,8 +98,8 @@ const TEMPLATE = /* html */ `
         <div class="ctrl"><kbd>CORRER</kbd> Alterna corrida</div>
       </div>
       <button id="btn-start" type="button">Entrar na cidade <span>↵</span></button>
-      <p class="overlay-note desktop-only">Fase 2 — materiais PBR procedurais (albedo, normal, rugosidade e metalicidade gerados em código). Ainda sem pós-processamento; o painel (H) traz os ajustes de materiais.</p>
-      <p class="overlay-note touch-only">Fase 2 — superfícies PBR procedurais. Joystick à esquerda, arraste para olhar, botões à direita. Funciona em retrato e paisagem.</p>
+      <p class="overlay-note desktop-only">Fase 3 — ACES, céu procedural com nuvens e relâmpagos, IBL via PMREM, sombras suaves e neblina. Ainda sem pós-processamento; o painel (H) ajusta céu, luz e materiais.</p>
+      <p class="overlay-note touch-only">Fase 3 — céu procedural, IBL e neblina. Joystick à esquerda, arraste para olhar, botões à direita. Funciona em retrato e paisagem.</p>
     </div>
   </div>
 
