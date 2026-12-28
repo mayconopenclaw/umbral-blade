@@ -118,6 +118,25 @@ Cadeia de passes (ordem importa), em `src/post/PostFx.ts` + `src/post/shaders.ts
 - **Resize / pixel ratio:** `composer.setPixelRatio` + `setSize` acompanham o
   renderer (inclusive quando o slider de pixel ratio muda ao vivo).
 
+### Rodada 5.1 — polimento (sombras de contato, CAS, emissivos)
+
+- **Sombras de contato (`fx/ContactShadows.ts`):** blob radial em shader
+  (PlaneGeometry 1×1, alpha `(1 - smoothstep(0.08, 1))^1.35`, cor azul-arroxeada
+  `0.012/0.014/0.032`, opacidade 0,60–0,62) pendurado na raiz do rig do herói
+  (1,6 m) e de cada inimigo (1,85 m), renderOrder 5 (acima das poças/chuva).
+  `depthWrite: false`, transparente, layer 0 (aparece também no reflexo planar).
+- **Sharpening adaptativo (CAS) — `CasShader`:** 9 taps em sRGB depois do
+  GradePass, blend `e + (e - blur) * (uSharpness * 2.4)` com clamp no min/max
+  3×3 (evita halos), `uTexel = 1/buffer` atualizado no resize. Slider
+  "Sharpening (CAS)" no painel, padrão 0,35 (0 = desliga, 0,9 no teste de tuning).
+- **Emissivos das luminárias:** `lampHead` passou a `emissive 0xb4d0ff × 1,5`
+  (frio, sem clipe branco); cones volumétricos em 0,82 de força.
+- **Arena menos "lavada":** luz magenta da arena 88 → 66 com altura 5,0 → 6,5 m;
+  anéis rúnicos animados 2,7 + 0,8·pulso → 2,1 + 0,6·pulso.
+- **Grão** padrão 0,1 → 0,08 (CAS amplifica grão).
+- Testes: `phase5-probe.mjs` e `playtest.mjs` incluem `sharpen` (0,35 padrão,
+  0,9 ao vivo) e o passe `CAS` na lista de passes ativos.
+
 ## FASE 4 — Atmosfera, reflexos e efeitos dinâmicos
 
 - **Chuva GPU (`fx/Rain.ts`):** `InstancedBufferGeometry` de quads finos animados
@@ -299,8 +318,8 @@ src/
     Portal.ts              arco + anel + camadas aditivas
     primitives.ts          helpers de caixa/instancing
   post/
-    PostFx.ts              EffectComposer: N8AO → bloom → motion → ACES → grade → AA
-    shaders.ts             MotionBlurShader (radial) e GradeShader (grading/vinheta/grão)
+    PostFx.ts              EffectComposer: N8AO → bloom → motion → ACES → grade → CAS → AA
+    shaders.ts             MotionBlurShader, GradeShader (grading/vinheta/grão) e CasShader
   types/
     n8ao.d.ts              declaração TS do N8AOPass (o pacote não traz tipos)
   materials/
@@ -317,6 +336,7 @@ src/
     DebugGui.ts            painel lil-gui
     TouchControls.ts       joystick/botões de toque (mobile)
   fx/
+    ContactShadows.ts      blob shadows (hero + inimigos) via shader radial
     WeatherFx.ts           orquestra clima/efeitos a partir de settings.fx
     PlanarReflection.ts    câmera espelhada + RT HDR + plano oblíquo (y = 0)
     Puddles.ts             material das poças (Fresnel, ondulação, gotas) + malhas
@@ -339,7 +359,7 @@ tests/
 
 ## Ajustes ao vivo (H)
 
-- **Pós-processamento (Fase 5)**: ligar/desligar, SSAO (intensidade/raio), bloom (força/threshold HDR/raio), motion blur, vinheta, grão de filme, saturação, contraste, tonalidade, antialiasing (SMAA/FXAA/none) e resetar.
+- **Pós-processamento (Fase 5)**: ligar/desligar, SSAO (intensidade/raio), bloom (força/threshold HDR/raio), motion blur, vinheta, grão de filme, saturação, contraste, sharpening (CAS), tonalidade, antialiasing (SMAA/FXAA/none) e resetar.
 - **Clima e efeitos (Fase 4)**: chuva, vento, respingos, partículas espirituais, reflexo das poças, ondulação, luz volumétrica, rasgos no céu, translucidez (SSS), reflexos planares on/off e resetar.
 - **Céu e atmosfera (Fase 3)**: exposição (ACES), IBL/ambiente, densidade e cor da neblina, cobertura e velocidade das nuvens, brilho do horizonte, estrelas, relâmpagos e resetar.
 - **Materiais PBR (Fase 2)**: força do relevo (normal), asfalto/piso molhado (clearcoat), escala de rugosidade, escala de metalicidade, escala das texturas e resetar.
@@ -401,6 +421,12 @@ hora. Motion blur mede 0,35 durante sprint. Fases 3 e 4 seguem válidas
 (ACES/exposição 1,22, FogExp2, IBL, PCF suave, 2800 gotas, 190 respingos,
 360 partículas, 31 poças, 13 feixes, reflexo 640×400). PBR: 13 conjuntos,
 39 texturas, 95 materiais. Tudo com 0 erros de console.
+
+Rodada 5.1 (polimento): sombras de contato visíveis sob herói e inimigos (blob
+radial azul-arroxeado), CAS em 0,35 sem halos, `lampHead` sem clipar em branco,
+arena com a luz magenta a 75% (66/88), mais alta (6,5 m), e runas mais contidas. Revisão por
+visão: rua **8,5/10** na sombra de contato e **7,8/10** no conjunto; arena
+**7/10** (piso "menos lavado", sombra ainda sutil sobre asfalto escuro).
 
 > Custo do pós: o bundle cresceu para ~1,0 MB (346 kB gzip) por causa do N8AO
 > + peer `postprocessing`. Em GPU intermediária, o caminho de fallback é

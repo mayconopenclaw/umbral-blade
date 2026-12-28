@@ -249,6 +249,7 @@ try {
     p.bloomThreshold = 0.7;
     p.ao = 1.5;
     p.saturation = 0.8;
+    p.sharpen = 0.9;
     p.aa = 'fxaa';
     p.enabled = false;
   });
@@ -263,6 +264,7 @@ try {
       threshold: s.bloom.threshold,
       ao: s.ao.intensity,
       saturation: s.grade.saturation,
+      sharpen: s.sharpen,
       smaa: s.passes.find((x) => x.name === 'SMAA').enabled,
       fxaa: s.passes.find((x) => x.name === 'FXAA').enabled,
     };
@@ -274,6 +276,7 @@ try {
     p.bloomThreshold = 1.25;
     p.ao = 5.0;
     p.saturation = 1.05;
+    p.sharpen = 0.35;
     p.aa = 'smaa';
   });
   await page.waitForTimeout(300);

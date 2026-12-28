@@ -124,7 +124,7 @@ export class Lighting {
 
     // Brilho do obelisco na arena espiritual (posição fixa da arena).
     this.arenaGlow = new THREE.PointLight(0xff46d6, settings.lights.arena, 40, 1.8);
-    this.arenaGlow.position.set(120, 5.0, -100);
+    this.arenaGlow.position.set(120, 6.5, -100);
     this.arenaGlow.castShadow = false;
     this.scene.add(this.arenaGlow);
   }

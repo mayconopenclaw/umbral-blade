@@ -216,7 +216,7 @@ export class World {
       p.ring.rotation.z = time * 0.2 + p.phase;
       p.inner.rotation.z = -time * 0.55 + p.phase;
       const pulse = Math.sin(time * 2.1 + p.phase);
-      p.ringMat.emissiveIntensity = 2.7 + 0.8 * pulse;
+      p.ringMat.emissiveIntensity = 2.1 + 0.6 * pulse;
       p.light.intensity = p.baseIntensity * (0.86 + 0.18 * pulse);
       for (let d = 0; d < p.discs.length; d++) {
         const disc = p.discs[d];

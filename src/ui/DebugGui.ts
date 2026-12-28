@@ -130,6 +130,7 @@ export class DebugGui {
     post.add(settings.post, 'grain', 0, 1, 0.02).name('Grão de filme');
     post.add(settings.post, 'saturation', 0.5, 1.5, 0.01).name('Saturação');
     post.add(settings.post, 'contrast', 0.7, 1.4, 0.01).name('Contraste');
+    post.add(settings.post, 'sharpen', 0, 1, 0.01).name('Sharpening (CAS)');
     post.add(settings.post, 'temperature', -1, 1, 0.02).name('Tonalidade (−frio/+magenta)');
     post.add(settings.post, 'aa', ['smaa', 'fxaa', 'none']).name('Antialiasing');
     post
@@ -144,9 +145,10 @@ export class DebugGui {
             settings.post.bloomRadius = 0.32;
             settings.post.motionBlur = 0.5;
             settings.post.vignette = 0.18;
-            settings.post.grain = 0.1;
+            settings.post.grain = 0.08;
             settings.post.saturation = 1.05;
             settings.post.contrast = 1.05;
+            settings.post.sharpen = 0.35;
             settings.post.temperature = 0;
             settings.post.aa = 'smaa';
             gui.controllersRecursive().forEach((c) => c.updateDisplay());
