@@ -38,6 +38,7 @@ uniform float uCover;
 uniform float uGlow;
 uniform float uStars;
 uniform float uFlash;
+uniform float uTears;
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uGlowCyan;
@@ -71,6 +72,27 @@ float fbm(vec2 p) {
     a *= 0.5;
   }
   return s;
+}
+
+// FASE 4 — rasgo luminoso no espaço: fenda afilada e ondulada com núcleo
+// brilhante e halo suave, orientada por um eixo no céu.
+vec3 tear(vec3 d, vec3 axis, vec3 color, float len, float width, float t, float phase) {
+  float facing = dot(d, axis);
+  if (facing < 0.3) return vec3(0.0);
+  vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), axis));
+  vec3 up = cross(axis, rt);
+  vec2 q = vec2(dot(d, rt), dot(d, up));
+  float ca = cos(0.55);
+  float sa = sin(0.55);
+  q = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
+  q.y += 0.018 * sin(q.x * 26.0 + t * 0.9 + phase) + 0.008 * sin(q.x * 63.0 - t * 1.7 + phase);
+  float along = 1.0 - smoothstep(0.0, len, abs(q.x));
+  if (along <= 0.0) return vec3(0.0);
+  float w = width * (0.35 + 0.65 * along) * (0.8 + 0.2 * sin(q.x * 40.0 + t * 2.0 + phase));
+  float core = exp(-pow(abs(q.y) / w, 2.0));
+  float halo = exp(-pow(abs(q.y) / (w * 5.0), 2.0)) * 0.28;
+  float flick = 0.82 + 0.18 * sin(t * 2.1 + phase * 3.0);
+  return color * (core * 1.5 + halo) * along * flick;
 }
 
 void main() {
@@ -129,6 +151,13 @@ void main() {
   float twinkle = 0.6 + 0.4 * sin(uTime * (1.2 + sh * 2.6) + sh * 41.0);
   col += vec3(0.55, 0.68, 1.0) * star * twinkle * uStars * starMask * 1.8;
 
+  // Rasgos luminosos no espaço (FASE 4): fendas ciano e magenta.
+  vec3 tears = vec3(0.0);
+  tears += tear(d, normalize(vec3(-0.18, 0.62, -0.76)), vec3(0.22, 1.15, 1.85), 0.34, 0.014, uTime, 0.0);
+  tears += tear(d, normalize(vec3(0.62, 0.5, -0.6)), vec3(1.6, 0.22, 1.15), 0.27, 0.011, uTime, 2.1);
+  tears += tear(d, normalize(vec3(-0.8, 0.4, 0.45)), vec3(0.25, 1.0, 1.6), 0.22, 0.009, uTime, 4.3) * 0.7;
+  col += tears * uTears;
+
   // Névoa azul-violeta colada no horizonte.
   col += uHorizon * haze * 0.28 * uGlow;
 
@@ -155,6 +184,7 @@ export class SkyDome {
     uGlow: { value: number };
     uStars: { value: number };
     uFlash: { value: number };
+    uTears: { value: number };
     uZenith: { value: THREE.Color };
     uHorizon: { value: THREE.Color };
     uGlowCyan: { value: THREE.Color };
@@ -174,6 +204,7 @@ export class SkyDome {
       uGlow: { value: 1 },
       uStars: { value: 0.35 },
       uFlash: { value: 0 },
+      uTears: { value: 1 },
       uZenith: { value: new THREE.Color(0x070b20) },
       uHorizon: { value: new THREE.Color(0x1c2a55) },
       uGlowCyan: { value: new THREE.Color(0x2bb7ff) },
@@ -218,13 +249,14 @@ export class SkyDome {
     this.uniforms.uFlash.value = Math.max(0, this.flashValue) * lightning;
   }
 
-  update(dt: number, cameraPos: THREE.Vector3, s: SkySettings): void {
+  update(dt: number, cameraPos: THREE.Vector3, s: SkySettings, tears = 1): void {
     this.mesh.position.copy(cameraPos);
     this.time += dt * s.cloudSpeed;
     this.uniforms.uTime.value = this.time;
     this.uniforms.uCover.value = s.cloudCover;
     this.uniforms.uGlow.value = s.horizonGlow;
     this.uniforms.uStars.value = s.starIntensity;
+    this.uniforms.uTears.value = tears;
     this.updateFlash(dt, s.lightning);
   }
 }

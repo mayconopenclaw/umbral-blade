@@ -26,7 +26,7 @@ const TEMPLATE = /* html */ `
   <div id="hud">
     <div class="hud-top">
       <div class="brand">
-        <span class="brand-kicker">UMBRAL BLADE · FASE 3</span>
+        <span class="brand-kicker">UMBRAL BLADE · FASE 4</span>
         <span class="brand-zone" id="hud-zone">Setor 7 — Rua das Cinzas</span>
       </div>
       <div class="hud-right">
@@ -98,8 +98,8 @@ const TEMPLATE = /* html */ `
         <div class="ctrl"><kbd>CORRER</kbd> Alterna corrida</div>
       </div>
       <button id="btn-start" type="button">Entrar na cidade <span>↵</span></button>
-      <p class="overlay-note desktop-only">Fase 3 — ACES, céu procedural com nuvens e relâmpagos, IBL via PMREM, sombras suaves e neblina. Ainda sem pós-processamento; o painel (H) ajusta céu, luz e materiais.</p>
-      <p class="overlay-note touch-only">Fase 3 — céu procedural, IBL e neblina. Joystick à esquerda, arraste para olhar, botões à direita. Funciona em retrato e paisagem.</p>
+      <p class="overlay-note desktop-only">Fase 4 — chuva, respingos, poças com reflexo planar, partículas espirituais, luz volumétrica, translucidez (SSS) e rasgos no céu. Ainda sem pós-processamento; o painel (H) ajusta clima, efeitos, céu e materiais.</p>
+      <p class="overlay-note touch-only">Fase 4 — chuva, poças reflexivas e partículas. Joystick à esquerda, arraste para olhar, botões à direita. Funciona em retrato e paisagem.</p>
     </div>
   </div>
 

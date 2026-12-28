@@ -1,16 +1,18 @@
-# Lâmina do Umbral — Fase 3 (Core + PBR + Céu, IBL, Sombras e Neblina)
+# Lâmina do Umbral — Fase 4 (Core + PBR + Céu/IBL + Clima, Reflexos e Efeitos)
 
 RPG de ação em 3ª pessoa, no navegador, com Three.js + Vite + TypeScript modular.
 **Fase 1** entregou loop, controles, física/colisões, câmera, combate base, HUD e
 blockout da cidade em ruínas + arena espiritual. **Fase 2** trocou a paleta
-chapada por materiais PBR 100% procedurais. **Fase 3** (esta entrega) adiciona
-**ACESFilmicToneMapping + exposição**, **céu procedural** com nuvens de tempestade,
-estrelas e relâmpagos, **IBL via PMREM** (o próprio céu + cartões de luz coloridos),
-**sombras suaves** com bias ajustável e **neblina exponencial (FogExp2)** azul-violeta.
+chapada por materiais PBR 100% procedurais. **Fase 3** adicionou ACES + exposição,
+céu procedural (nuvens, estrelas, relâmpagos), IBL via PMREM, sombras suaves com
+bias ajustável e neblina FogExp2. **Fase 4** (esta entrega) adiciona **chuva e
+respingos na GPU**, **poças com reflexo planar** (câmera espelhada + Fresnel +
+ondulação + anéis de gotas), **partículas espirituais que reagem ao jogador**,
+**luz volumétrica** nos postes e portais, **SSS aproximado** (translucidez fina)
+em tecidos/cristais e **rasgos luminosos ciano/magenta no céu**.
 
-> **Ainda sem pós-processamento** (SSAO/bloom/AA), chuva/partículas, poças
-> reflexivas, volumetria ou SSS — isso pertence às Fases 4–5. Os FX de combate
-> seguem sendo formas aditivas simples.
+> **Ainda sem pós-processamento** (SSAO/bloom/AA/color grading) — isso pertence à
+> Fase 5. Os FX de combate seguem sendo formas aditivas simples.
 
 ## Rodar
 
@@ -78,6 +80,46 @@ npm run preview        # Vite preview em 0.0.0.0:5179 (build de produção)
 O servidor escuta em todas as interfaces: acesse `http://<IP-da-máquina>:5179`
 no celular/PC da mesma rede (ou pelo IP Tailscale, se estiver no tailnet).
 `npm run dev` também aceita `--host` e serve em `0.0.0.0:5179`.
+
+## FASE 4 — Atmosfera, reflexos e efeitos dinâmicos
+
+- **Chuva GPU (`fx/Rain.ts`):** `InstancedBufferGeometry` de quads finos animados
+  só no vertex shader — queda, wrap numa caixa de 26 m ao redor da câmera, vento
+  e billboard em torno da direção da queda. 2800 gotas no desktop / 1200 no
+  mobile, 1 draw call. **Respingos** (190 / 64, 1 draw call): quads horizontais
+  no chão com ciclo `fract()`, anéis que expandem, quebram e somem.
+- **Poças com reflexo planar (`fx/PlanarReflection.ts`, `fx/Puddles.ts`):**
+  câmera espelhada em y = 0 + **plano oblíquo de Lengyel** (corta abaixo do plano
+  sem clipping global), render target **HDR half-float** 640×400 no desktop
+  (escala 0,5, todo frame) e 0,34 a cada 2 frames no mobile. A câmera do reflexo
+  vê só a layer 0; poças/chuva/respingos/partículas ficam na **layer 2 (FX)**.
+  31 poças compartilham um material: máscara SDF irregular (elipse deformada por
+  ruído no ângulo), Fresnel estilizado de espelho molhado (0,40→1,0), ondulação
+  lenta + anéis de gotas distorcendo a amostra, blur de 3 amostras, curva de
+  contraste no reflexo (escurece céu/nuvens, preserva neons) e aro úmido escuro.
+  `uDebug = 1` mostra o RT cru para diagnóstico.
+- **Partículas espirituais (`fx/SpiritMotes.ts`):** 360 / 200 `Points` aditivos
+  (1 draw call) que sobem e derivam; no vertex shader são **empurradas** para
+  longe do jogador e deixam esteira no sentido da velocidade (calculada no
+  `WeatherFx`). Cores ciano/violeta/magenta com cintilação e tamanho por
+  distância (`gl_PointSize`).
+- **Luz volumétrica (`fx/LightShafts.ts`):** 13 feixes aditivos — 10 cones sob
+  as luminárias (luz fria) + feixes do portal (ciano) e do obelisco (magenta).
+  Shader com Fresnel (`|N·V|`), gradiente da fonte à ponta e cintilar; ficam na
+  layer 0, então aparecem no reflexo das poças.
+- **SSS aproximado (`materials/Subsurface.ts`):** `onBeforeCompile` injeta
+  backlight (luz que atravessa a superfície em direção à câmera) + wrap de
+  silhueta nos `MeshStandardMaterial`: cachecol/capa do herói, tecidos dos
+  inimigos e cristais do obelisco. Escala global no slider "Translucidez (SSS)".
+- **Rasgos no céu (`lighting/SkyDome.ts`):** três fendas afiladas e onduladas
+  (ciano/magenta, com núcleo HDR e halo) no shader do céu, com tremulação; como
+  o material do céu também gera o IBL, os rasgos entram no ambiente e no reflexo.
+- **Painel H → Clima e efeitos:** chuva, vento, respingos, partículas
+  espirituais, reflexo das poças, ondulação, luz volumétrica, rasgos no céu,
+  translucidez (SSS), ligar/desligar reflexos planares e resetar.
+- **Custo:** passe extra de reflexão (~586 draw calls no desktop, ~172 no
+  mobile) + ~40 draw calls de FX; desktop segue em 60 FPS (~748 calls no passe
+  principal) e mobile em 60 FPS emulado (413 calls).
 
 ## FASE 3 — Iluminação, céu e sombras
 
@@ -147,7 +189,7 @@ desktop) e ficam em `DataTexture`s com mipmaps e anisotropia 8.
   arena/portal fora do frustum) em segundo plano para evitar engasgo na primeira
   entrada na arena.
 
-## O que já está no jogo (Fases 1 + 2)
+## O que já está no jogo (Fases 1–4)
 
 - **Loop** com delta time limitado (clamp 0,05 s), FPS suavizado, hitstop Curto
   em impactos e `timeScale` global.
@@ -220,6 +262,7 @@ src/
     Portal.ts              arco + anel + camadas aditivas
     primitives.ts          helpers de caixa/instancing
   materials/
+    Subsurface.ts          SSS aproximado (backlight + rim) via onBeforeCompile
     noise.ts               Perlin/FBM/Worley tileable (período inteiro)
     TextureFactory.ts      gera albedo + normal + ORM (DataTexture)
     TextureSets.ts         13 geradores: asfalto, calçada, tijolo, pedra, metal…
@@ -231,20 +274,29 @@ src/
     Hud.ts                 HUD em DOM e overlay
     DebugGui.ts            painel lil-gui
     TouchControls.ts       joystick/botões de toque (mobile)
-  fx/                      (reservado para partículas/chuva — Fase 4)
+  fx/
+    WeatherFx.ts           orquestra clima/efeitos a partir de settings.fx
+    PlanarReflection.ts    câmera espelhada + RT HDR + plano oblíquo (y = 0)
+    Puddles.ts             material das poças (Fresnel, ondulação, gotas) + malhas
+    Rain.ts                chuva e respingos GPU (InstancedBufferGeometry)
+    SpiritMotes.ts         partículas espirituais (Points) que reagem ao jogador
+    LightShafts.ts         cones/feixes aditivos (postes, portais, obelisco)
   postprocessing/          (reservado para EffectComposer — Fase 5)
   utils/math.ts            clamp, damp, ângulos, RNG determinístico
 tests/
-  playtest.mjs             playthrough dirigido desktop + checagem PBR/Fase 3/tuning
+  playtest.mjs             playthrough dirigido desktop + checagens PBR/Fase 3/Fase 4
   mobile.mjs               playthrough dirigido mobile (retrato + paisagem)
   phase2-probe.mjs         capturas de material + telemetria das texturas
   phase3-probe.mjs         capturas de céu/luz/neblina + telemetria ACES/IBL/fog
+  phase4-probe.mjs         capturas de chuva/poças/arena + telemetria fx e FPS
+  reflection-probe.mjs     diagnóstico do RT do reflexo (inclui modo uDebug)
   perf-probe.mjs           FPS por rAF em retrato (cidade/arena)
   smoke.mjs                smoke test de boot
 ```
 
 ## Ajustes ao vivo (H)
 
+- **Clima e efeitos (Fase 4)**: chuva, vento, respingos, partículas espirituais, reflexo das poças, ondulação, luz volumétrica, rasgos no céu, translucidez (SSS), reflexos planares on/off e resetar.
 - **Céu e atmosfera (Fase 3)**: exposição (ACES), IBL/ambiente, densidade e cor da neblina, cobertura e velocidade das nuvens, brilho do horizonte, estrelas, relâmpagos e resetar.
 - **Materiais PBR (Fase 2)**: força do relevo (normal), asfalto/piso molhado (clearcoat), escala de rugosidade, escala de metalicidade, escala das texturas e resetar.
 - **Simulação**: velocidade do tempo, hitstop.
@@ -275,6 +327,7 @@ npm test                              # desktop: Playwright (Chromium + Vulkan/R
 npm run test:mobile                   # mobile: emulação iPhone 390×844 + 844×390
 npm run test:pbr                      # capturas de material + telemetria PBR
 npm run test:sky                      # capturas de céu/luz/neblina + telemetria Fase 3
+npm run test:fx                       # capturas de chuva/poças/arena + telemetria Fase 4
 ```
 
 O playtest desktop inicia o jogo, caminha, valida colisão contra prédio, executa
@@ -290,16 +343,16 @@ alternância de corrida, botões dentro da viewport em paisagem e ausência de
 erros de console.
 
 Última medição local (Chromium headless, ANGLE/Vulkan, RTX 3070, build de
-produção): desktop 1440×900 **60 FPS**, ~712 draw calls, ~26,4 mil triângulos,
-43 texturas em memória (39 procedurais + 3 do Three + IBL), geração das texturas
-~1,4 s e IBL ~36–80 ms, `ready` ~1,8 s; mobile emulado 390×844@2x **60 FPS**
-(FPS por rAF 60,2), ~404 draw calls, 15 mil triângulos, shadow map 1024².
-O playtest valida a Fase 3: `toneMapping = ACESFilmic`, exposição 1,22,
-`outputColorSpace = srgb`, `FogExp2` 0,011 `#1c2646`, `environment` presente
-(intensidade 1,1), sombra `PCF (soft)` 2048² com `bias -0,0004`,
-`normalBias 0,05`, `radius 2,5`, céu no grafo da cena; com o painel,
-exposição 1,55, neblina 0,021 e IBL 0,5 respondem na hora. PBR: 13 conjuntos,
-39 texturas, 95 materiais (10 `MeshPhysicalMaterial`, 85 com normal map).
+produção): desktop 1440×900 **60 FPS** (FPS por rAF 60,1–60,4 na rua e na
+arena), ~748 draw calls no passe principal, ~33,9 mil triângulos, 45 texturas
+em memória, `ready` ~2,0 s; mobile emulado 390×844@2x **60 FPS** (rAF 60,2),
+413 draw calls, 17,9 mil triângulos, shadow map 1024², RT de reflexo 192×416
+a cada 2 frames. O playtest valida a Fase 4: 2800 gotas, 190 respingos,
+360 partículas, 31 poças, 13 feixes, reflexo planar 640×400 (586 draw calls no
+passe espelhado) e, com o painel, opacidade da chuva 0,26→0,104, reflexo
+1,55→0,775, reflexo desligado e SSS com 10 materiais registrados. Fase 3 segue
+válida (ACES, exposição 1,22, FogExp2 0,011, IBL 1,1, `PCF (soft)` 2048²,
+bias -0,0004, normalBias 0,05). PBR: 13 conjuntos, 39 texturas, 95 materiais.
 Tudo com 0 erros de console.
 
 > O FPS mobile foi medido em emulação no GPU da RTX 3070, não em celular real.
@@ -311,7 +364,5 @@ Tudo com 0 erros de console.
 
 ## Próximas fases (não incluídas)
 
-- **Fase 4** — chuva/partículas, poças reflexivas (Fresnel/Reflector), luz
-  volumétrica, SSS aproximado, rasgos ciano/magenta no céu.
 - **Fase 5** — EffectComposer: SSAO/N8AO, bloom seletivo, motion/FOV dinâmico,
   color grading + vinheta, SMAA/FXAA.

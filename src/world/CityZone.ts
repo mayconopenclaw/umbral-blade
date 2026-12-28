@@ -169,6 +169,18 @@ export function buildCity(ctx: WorldCtx): void {
       arms.push({ x: side * 6.24, y: 5.12, z, sx: 0.96, sy: 0.1, sz: 0.16 });
       heads.push({ x: side * 5.98, y: 5.0, z, sx: 0.58, sy: 0.16, sz: 0.34 });
       col.addBox(px, z, 0.3, 0.3, 5, 'poste');
+      // FASE 4 — cone de luz volumétrica sob cada luminária
+      ctx.shafts.push({
+        kind: 'cone',
+        x: side * 5.98,
+        y: 4.94,
+        z,
+        height: 4.8,
+        radius: 1.85,
+        color: 0xcfe0ff,
+        strength: 1.0,
+        seed: rng(),
+      });
     }
   }
   instanced(g, UNIT_CYL, M.lampPole, poles);
@@ -295,4 +307,48 @@ export function buildCity(ctx: WorldCtx): void {
 
   // ── Portal para a dimensão espiritual ───────────────────
   buildPortal(ctx, { x: 0, z: -45.35, lightColor: 0x52e8ff, lightIntensity: 26 });
+  // Feixe vertical do portal (luz volumétrica)
+  ctx.shafts.push({
+    kind: 'beam',
+    x: 0,
+    y: 2.6,
+    z: -45.35,
+    height: 9.0,
+    radius: 1.25,
+    color: 0x54e6ff,
+    strength: 0.42,
+    seed: 0.31,
+  });
+
+  // ── Poças d'água (FASE 4) ───────────────────────────────
+  // Sarjeta e meio da pista ao longo do corredor; mais algumas na praça.
+  for (let z = 24; z > -33; z -= 4.2 + rng() * 1.6) {
+    const side = rng() < 0.5 ? -1 : 1;
+    ctx.puddles.push({
+      x: side * (3.2 + rng() * 1.8),
+      z: z + (rng() - 0.5) * 1.6,
+      sx: 1.4 + rng() * 1.6,
+      sz: 0.9 + rng() * 1.1,
+      ry: (rng() - 0.5) * 0.6,
+    });
+    if (rng() < 0.45) {
+      ctx.puddles.push({
+        x: (rng() - 0.5) * 5.4,
+        z: z - 2 + rng() * 2,
+        sx: 1.7 + rng() * 1.8,
+        sz: 1.0 + rng() * 1.2,
+        ry: rng() * 3,
+      });
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    ctx.puddles.push({
+      x: (rng() - 0.5) * 21,
+      z: -35.6 - rng() * 9.0,
+      sx: 1.8 + rng() * 2.4,
+      sz: 1.2 + rng() * 1.4,
+      ry: rng() * 3,
+    });
+  }
+  ctx.puddles.push({ x: 14.8, z: -16, sx: 2.2, sz: 3.0, ry: 0.25 });
 }

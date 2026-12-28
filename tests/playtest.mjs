@@ -75,6 +75,7 @@ try {
     withNormalMap: log.before.materials.withNormalMap,
     renderTextures: log.before.render.textures,
   };
+  log.phase4 = await dbg().then((d) => d.fx);
   log.phase3 = await page.evaluate(() => {
     const TG = window.__UMBRAL__;
     const scene = TG.lighting.hemi.parent;
@@ -239,6 +240,33 @@ try {
   });
   await page.waitForTimeout(250);
   log.pbrReset = await page.evaluate(() => window.__UMBRAL__.materials.probe());
+
+  // Ajuste ao vivo da Fase 4 (chuva, respingos, poças, reflexo, SSS)
+  await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    TG.settings.fx.rain = 0.4;
+    TG.settings.fx.puddles = 0.5;
+    TG.settings.fx.sss = 0.3;
+    TG.settings.fx.reflections = false;
+  });
+  await page.waitForTimeout(300);
+  log.phase4Tuned = await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    return {
+      rainOpacity: TG.weather.rain.uniforms.uOpacity.value,
+      puddleReflection: TG.weather.puddleMat.uniforms.uReflection.value,
+      reflectionEnabled: TG.dbg().fx.reflection.enabled,
+      sss: TG.materials['sssHandles'] ? TG.materials['sssHandles'].length : null,
+    };
+  });
+  await page.evaluate(() => {
+    const TG = window.__UMBRAL__;
+    TG.settings.fx.rain = 1;
+    TG.settings.fx.puddles = 1;
+    TG.settings.fx.sss = 1;
+    TG.settings.fx.reflections = true;
+  });
+  await page.waitForTimeout(250);
 
   // Ajuste ao vivo da Fase 3 (exposição, neblina, IBL)
   await page.evaluate(() => {

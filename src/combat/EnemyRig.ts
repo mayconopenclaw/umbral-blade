@@ -52,7 +52,13 @@ export class EnemyRig {
     const bodyMat = M.create({ set: 'cloth', color: 0x3c445e, roughness: 1, metalness: 0 });
     const armorMat = M.create({ set: 'armor', color: 0x7886a4, roughness: 1, metalness: 1 });
     const darkMat = M.create({ set: 'cloth', color: 0x232838, roughness: 1, metalness: 0 });
-    const clothMat = M.create({ set: 'cloth', color: 0x3c4560, roughness: 1, metalness: 0 });
+    const clothMat = M.create({
+      set: 'cloth',
+      color: 0x3c4560,
+      roughness: 1,
+      metalness: 0,
+      sss: { color: 0x8f5cff, strength: 0.8, power: 2.4, rim: 0.3 },
+    });
     const bladeMat = M.create({
       set: 'metal',
       color: 0x8a7aa8,

@@ -151,7 +151,7 @@ export class Lighting {
     const a = s.atmosphere;
 
     // Céu (segue a câmera) + relâmpagos + parâmetros ao vivo.
-    this.sky.update(dt, cameraPos ?? focus, a);
+    this.sky.update(dt, cameraPos ?? focus, a, this.settings.fx.tears);
 
     // IBL
     this.scene.environmentIntensity = a.envIntensity;

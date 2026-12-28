@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { buildPbrSet, type PbrTextureSet } from './TextureFactory';
 import { SET_DEFS, type SetName } from './TextureSets';
+import { applyThinTranslucency, type SssHandle, type SssOptions } from './Subsurface';
 
 export interface MaterialTuning {
   normalStrength: number;
@@ -56,6 +57,8 @@ export interface MatSpec {
   transparent?: boolean;
   opacity?: number;
   depthWrite?: boolean;
+  /** FASE 4 — translucidez fina (SSS aproximado) via onBeforeCompile. */
+  sss?: SssOptions;
 }
 
 interface Reg {
@@ -78,7 +81,9 @@ export class ProceduralMaterials {
   private readonly cache = new Map<string, THREE.MeshStandardMaterial>();
   private readonly all: THREE.MeshStandardMaterial[] = [];
   private readonly registry: Reg[] = [];
+  private readonly sssHandles: SssHandle[] = [];
   private lastTuning: MaterialTuning | null = null;
+  private lastSssScale = 1;
 
   constructor(anisotropy = 4) {
     const t0 = performance.now();
@@ -137,6 +142,7 @@ export class ProceduralMaterials {
       mat = new THREE.MeshStandardMaterial(common);
     }
     mat.name = spec.set ? `pbr:${spec.set}` : 'pbr:plain';
+    if (spec.sss) this.applySss(mat, spec.sss);
     this.all.push(mat);
     this.registry.push({
       mat,
@@ -150,6 +156,21 @@ export class ProceduralMaterials {
     });
     if (this.lastTuning) this.applyReg(this.registry[this.registry.length - 1], this.lastTuning);
     return mat;
+  }
+
+  /** Aplica SSS aproximado a qualquer material (inclusive clones) e registra o slider. */
+  applySss(mat: THREE.MeshStandardMaterial, opts: SssOptions): SssHandle {
+    const h = applyThinTranslucency(mat, opts);
+    this.sssHandles.push(h);
+    if (this.lastSssScale !== 1) h.uniform.value = h.base * this.lastSssScale;
+    return h;
+  }
+
+  /** Escala global do SSS (painel H → Clima e efeitos). */
+  setSssScale(scale: number): void {
+    if (scale === this.lastSssScale) return;
+    this.lastSssScale = scale;
+    for (const h of this.sssHandles) h.uniform.value = h.base * scale;
   }
 
   /** Cria (ou devolve do cache) um material nomeado. */
@@ -491,7 +512,11 @@ export class ProceduralMaterials {
     });
   }
   get crimson() {
-    return this.make('crimson', { set: 'cloth', color: 0xb23a4e });
+    return this.make('crimson', {
+      set: 'cloth',
+      color: 0xb23a4e,
+      sss: { color: 0xff5a48, strength: 1.5, power: 2.0, rim: 0.4 },
+    });
   }
 
   /** Material básico aditivo (FX/energia — continua sem PBR de propósito). */
