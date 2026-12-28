@@ -1,14 +1,15 @@
-# Lâmina do Umbral — Fase 1 (Core Gameplay e Blockout)
+# Lâmina do Umbral — Fase 2 (Core Gameplay + Materiais PBR Procedurais)
 
 RPG de ação em 3ª pessoa, no navegador, com Three.js + Vite + TypeScript modular.
-Esta entrega cobre **somente a FASE 1** do roadmap: loop principal, controles,
-física/colisões básicas, câmera suavizada, combate corpo a corpo base, HUD e
-blockout procedural da cidade em ruínas + arena espiritual.
+**Fase 1** entregou loop, controles, física/colisões, câmera, combate base, HUD e
+blockout da cidade em ruínas + arena espiritual. **Fase 2** (esta entrega)
+substitui a paleta chapada por **materiais PBR 100% procedurais**: 13 conjuntos de
+albedo + normal + ORM (roughness/metalness) gerados em código com Perlin/FBM/
+Worley tileable, aplicados na escala correta em todas as superfícies.
 
-> **Sem pós-processamento nesta fase.** Não há texturas PBR, IBL, céu procedural,
-> neblina, chuva, partículas, reflexos ou SSAO/bloom ainda — isso pertence às
-> Fases 2–5. Os materiais são cores lisas (`MeshStandardMaterial`) e os FX de
-> combate são formas aditivas simples.
+> **Ainda sem pós-processamento, IBL, céu procedural, neblina, chuva ou reflexos**
+> — isso pertence às Fases 3–5. O tone mapping continua o padrão do Three (sem
+> ACES) e os FX de combate seguem sendo formas aditivas simples.
 
 ## Rodar
 
@@ -77,7 +78,46 @@ O servidor escuta em todas as interfaces: acesse `http://<IP-da-máquina>:5179`
 no celular/PC da mesma rede (ou pelo IP Tailscale, se estiver no tailnet).
 `npm run dev` também aceita `--host` e serve em `0.0.0.0:5179`.
 
-## O que a Fase 1 entrega
+## FASE 2 — Materiais PBR procedurais
+
+Nada é baixado: as texturas nascem de `src/materials/noise.ts` +
+`TextureFactory.ts` + `TextureSets.ts` no carregamento do módulo (~1,3 s no
+desktop) e ficam em `DataTexture`s com mipmaps e anisotropia 8.
+
+- **Conjuntos (13):** asfalto, calçada (placas de 1 m), tijolo, concreto, reboco,
+  pedra (arena/portal), piso da arena, metal (aço + ferrugem), tecido, armadura,
+  vidro (poeira/marcas de chuva), pintura automotiva e uma máscara de janela
+  (caixilho, travessa, persianas e silhuetas) usada como `map` + `emissiveMap`.
+- **Pipeline por texel:** uma varredura gera albedo, altura, rugosidade e
+  metalicidade; o normal map vem de diferenças centrais com wrap; ORM é
+  empacotado em R=1, G=roughness, B=metalness (padrão glTF). Noise com período
+  inteiro → texturas tileable sem costura.
+- **PBR de verdade:** `MeshStandardMaterial` para o grosso do cenário e
+  `MeshPhysicalMaterial` onde faz sentido: asfalto molhado e piso da arena
+  (clearcoat controlado pelo slider "Asfalto/piso molhado"), carros (clearcoat +
+  `carpaint` com flocos/poeira), vidros/carros, armadura e lâmina do herói.
+- **Contraste de superfícies:** asfalto tem grão de agregado, fissuras ocasionais
+  e poças mais lisas (roughness 0,35–0,95); metal tem aço escovado (roughness
+  ~0,3 / metalness ~0,95) contra ferrugem fosca (roughness ~0,86 / metalness
+  ~0,18); janelas acesas têm persianas, gradiente interno e silhuetas.
+- **UVs em metros:** caixas do mundo usam `boxGeometryMeterUV` (UV = tamanho real
+  da face) e cada conjunto define `tile` em metros; cilindros (pilares, tambores,
+  obelisco) têm UVs convertidas para metros; o piso da arena ganhou disco
+  superior com UV planar e a muralha virou caixas próprias com deslocamento de
+  UV por segmento para quebrar a repetição. Edifícios e capitéis também recebem
+  `uvShift` aleatório.
+- **Sem `displacementMap`:** nesta fase nenhuma superfície exige deformação
+  geométrica real (o relevo é feito por normal map); deslocamento de vértices
+  fica reservado para onde houver ganho visual de verdade (ex.: poças/ondulação
+  na Fase 4).
+- **Ajuste ao vivo (H → Materiais PBR):** força do relevo (normal), clearcoat
+  molhado, escala de rugosidade, escala de metalicidade, escala das texturas
+  (não afeta a máscara de janela) e "Resetar materiais".
+- **Pré-compilação:** `renderer.compileAsync` aquece os shaders PBR (inclusive
+  arena/portal fora do frustum) em segundo plano para evitar engasgo na primeira
+  entrada na arena.
+
+## O que já está no jogo (Fases 1 + 2)
 
 - **Loop** com delta time limitado (clamp 0,05 s), FPS suavizado, hitstop Curto
   em impactos e `timeScale` global.
@@ -150,9 +190,13 @@ src/
     Portal.ts              arco + anel + camadas aditivas
     primitives.ts          helpers de caixa/instancing
   materials/
-    BlockoutMaterials.ts   paleta de materiais lisos (será substituída na Fase 2)
+    noise.ts               Perlin/FBM/Worley tileable (período inteiro)
+    TextureFactory.ts      gera albedo + normal + ORM (DataTexture)
+    TextureSets.ts         13 geradores: asfalto, calçada, tijolo, pedra, metal…
+    ProceduralMaterials.ts biblioteca PBR, clearcoat, tint e tuning ao vivo
   lighting/
     Lighting.ts            hemisphere + direcional (sombra) + rim + luz da arena
+                           (Fase 3 troca por céu/IBL/ACES/PCFSoft/fog)
   ui/
     Hud.ts                 HUD em DOM e overlay
     DebugGui.ts            painel lil-gui
@@ -161,13 +205,16 @@ src/
   postprocessing/          (reservado para EffectComposer — Fase 5)
   utils/math.ts            clamp, damp, ângulos, RNG determinístico
 tests/
-  playtest.mjs             playthrough dirigido desktop (Playwright) + telemetria
+  playtest.mjs             playthrough dirigido desktop + checagem PBR/tuning
   mobile.mjs               playthrough dirigido mobile (retrato + paisagem)
+  phase2-probe.mjs         capturas de material + telemetria das texturas
+  perf-probe.mjs           FPS por rAF em retrato (cidade/arena)
   smoke.mjs                smoke test de boot
 ```
 
 ## Ajustes ao vivo (H)
 
+- **Materiais PBR (Fase 2)**: força do relevo (normal), asfalto/piso molhado (clearcoat), escala de rugosidade, escala de metalicidade, escala das texturas e resetar.
 - **Simulação**: velocidade do tempo, hitstop.
 - **Jogador**: velocidades, aceleração, esquiva (impulso/duração/custo), custos e regeneração.
 - **Câmera**: FOV base, distância, ombro, altura, damping, sensibilidade, FOV de corrida/combate, zoom de habilidade, tremor.
@@ -191,9 +238,10 @@ __UMBRAL__.setTimeScale(v)
 ## Teste dirigido
 
 ```bash
-npm run dev &                         # porta 5179
+npm run build && npm run preview &    # build de produção em 0.0.0.0:5179
 npm test                              # desktop: Playwright (Chromium + Vulkan/RTX)
 npm run test:mobile                   # mobile: emulação iPhone 390×844 + 844×390
+npm run test:pbr                      # capturas de material + telemetria PBR
 ```
 
 O playtest desktop inicia o jogo, caminha, valida colisão contra prédio, executa
@@ -208,18 +256,23 @@ talho, esquiva (i-frames), espírito, portal (classe `is-ready` + teleporte),
 alternância de corrida, botões dentro da viewport em paisagem e ausência de
 erros de console.
 
-Última medição local (Chromium headless, ANGLE/Vulkan, RTX 3070, 1440×900):
-**60 FPS** (limitado pelo requestAnimationFrame), ~708 draw calls, ~23,7 mil
-triângulos, shadow map 2048², 3 point lights, 2 direcionais + hemisphere.
-Em GPU intermediária, o custo deve ficar dominado pelo número de draw calls
-(rigs procedurais modulares); a Fase 2+ pode mesclar partes estáticas por
-material se necessário.
+Última medição local (Chromium headless, ANGLE/Vulkan, RTX 3070, build de
+produção): desktop 1440×900 **60 FPS**, ~761 draw calls, ~24,2 mil triângulos,
+42 texturas em memória (39 procedurais + 3 do Three), geração das texturas
+~1,3–1,4 s; mobile emulado 390×844@2x **60 FPS** (FPS por rAF 60,3), ~403 draw
+calls, 12,8 mil triângulos. O playtest valida PBR: 13 conjuntos, 39 texturas,
+95 materiais (10 `MeshPhysicalMaterial`, 85 com normal map); com o painel,
+`normalScale` 1→2, repeat do asfalto 1/2,4→1/4,8, clearcoat 0,55→0,11 e a
+máscara de janela permanece em repeat 1. Tudo com 0 erros de console.
+
+> O FPS mobile foi medido em emulação no GPU da RTX 3070, não em celular real.
+> Em GPU intermediária o custo deve ficar dominado por draw calls + preenchimento
+> PBR; a pré-compilação de shaders evita o engasgo de entrada na arena.
 
 ## Próximas fases (não incluídas)
 
-- **Fase 2** — materiais PBR procedurais (Simplex/Perlin/Worley → albedo, normal,
-  roughness, metalness), relevo real onde couber.
-- **Fase 3** — ACESFilmic + SRGB, céu procedural, IBL via PMREM, PCFSoft, fog.
+- **Fase 3** — ACESFilmic + gestão de cor, céu procedural, IBL via PMREM, PCFSoft
+  com bias, hemisphere de preenchimento e `FogExp2`.
 - **Fase 4** — chuva/partículas, poças reflexivas (Fresnel/Reflector), luz
   volumétrica, SSS aproximado, rasgos ciano/magenta no céu.
 - **Fase 5** — EffectComposer: SSAO/N8AO, bloom seletivo, motion/FOV dinâmico,

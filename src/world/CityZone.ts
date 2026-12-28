@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { blockout as M } from '../materials/BlockoutMaterials';
+import { materials as M } from '../materials/ProceduralMaterials';
 import { mulberry32 } from '../utils/math';
 import { addBox, instanced, UNIT_BOX, UNIT_CYL, type InstanceXf } from './primitives';
 import { buildPortal } from './Portal';
@@ -47,6 +47,7 @@ export function buildCity(ctx: WorldCtx): void {
   const litWindows: InstanceXf[] = [];
   const warmWindows: InstanceXf[] = [];
   const shutters: InstanceXf[] = [];
+  const shuttersLight: InstanceXf[] = [];
   const acUnits: InstanceXf[] = [];
   const signCyan: InstanceXf[] = [];
   const signMagenta: InstanceXf[] = [];
@@ -57,7 +58,9 @@ export function buildCity(ctx: WorldCtx): void {
     const cx = side * (9.5 + depth / 2);
     const bodyMat = facades[Math.floor(rng() * facades.length)];
 
-    addBox(g, bodyMat, cx, height / 2, zCenter, depth, height, len - 0.2);
+    addBox(g, bodyMat, cx, height / 2, zCenter, depth, height, len - 0.2, {
+      uvShift: [rng() * 7.5, rng() * 7.5],
+    });
     // Faixa de térreo
     addBox(g, M.facadeBase, side * 9.44, 1.45, zCenter, 0.16, 2.9, len - 0.4, { cast: false });
     // Laje de cobertura
@@ -95,7 +98,7 @@ export function buildCity(ctx: WorldCtx): void {
     const bays = Math.max(1, Math.floor((len - 1.2) / 2.7));
     for (let b = 0; b < bays; b++) {
       const z = zCenter - len / 2 + (b + 0.5) * (len / bays);
-      shutters.push({ x: side * 9.4, y: 1.25, z, sx: 0.12, sy: 2.15, sz: 1.9 });
+      (rng() < 0.34 ? shuttersLight : shutters).push({ x: side * 9.4, y: 1.25, z, sx: 0.12, sy: 2.15, sz: 1.9 });
       if (rng() < 0.38) {
         const sign: InstanceXf = { x: side * 9.34, y: 2.66, z, sx: 0.08, sy: 0.24, sz: 1.5 };
         (rng() < 0.55 ? signCyan : signMagenta).push(sign);
@@ -133,8 +136,9 @@ export function buildCity(ctx: WorldCtx): void {
   instanced(g, UNIT_BOX, M.windowLit, litWindows, { cast: false, receive: false });
   instanced(g, UNIT_BOX, M.windowWarm, warmWindows, { cast: false, receive: false });
   instanced(g, UNIT_BOX, M.metalDark, shutters, { cast: false, receive: true });
+  instanced(g, UNIT_BOX, M.metal, shuttersLight, { cast: false, receive: true });
   instanced(g, UNIT_BOX, M.metal, acUnits, { cast: false, receive: false });
-  instanced(g, UNIT_BOX, M.windowLit, signCyan, { cast: false, receive: false });
+  instanced(g, UNIT_BOX, M.signCyan, signCyan, { cast: false, receive: false });
   instanced(g, UNIT_BOX, M.alleySign, signMagenta, { cast: false, receive: false });
 
   // ── Beco (à direita, z ≈ -16) ───────────────────────────

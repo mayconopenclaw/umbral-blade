@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { materials as M } from '../materials/ProceduralMaterials';
+import { cachedBoxGeometry } from '../world/primitives';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { EnemyState } from './types';
 
@@ -46,18 +48,20 @@ export class EnemyRig {
     this.root.scale.setScalar(scale);
     this.root.add(this.body);
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x161a2a, roughness: 0.84, metalness: 0.06 });
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x2c3549, roughness: 0.46, metalness: 0.36 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0c0f18, roughness: 0.86, metalness: 0.08 });
-    const clothMat = new THREE.MeshStandardMaterial({ color: 0x1b2031, roughness: 0.9, metalness: 0.02 });
-    const bladeMat = new THREE.MeshStandardMaterial({
-      color: 0x4a3a5e,
-      roughness: 0.3,
-      metalness: 0.45,
+    // Materiais PBR por inimigo (sem cache): o flash de dano é individual.
+    const bodyMat = M.create({ set: 'cloth', color: 0x3c445e, roughness: 1, metalness: 0 });
+    const armorMat = M.create({ set: 'armor', color: 0x7886a4, roughness: 1, metalness: 1 });
+    const darkMat = M.create({ set: 'cloth', color: 0x232838, roughness: 1, metalness: 0 });
+    const clothMat = M.create({ set: 'cloth', color: 0x3c4560, roughness: 1, metalness: 0 });
+    const bladeMat = M.create({
+      set: 'metal',
+      color: 0x8a7aa8,
+      roughness: 0.7,
+      metalness: 1,
       emissive: 0x5b2352,
       emissiveIntensity: 0.55,
     });
-    this.glowMat = new THREE.MeshStandardMaterial({
+    this.glowMat = M.create({
       color: 0x2a0f2a,
       roughness: 0.4,
       metalness: 0.1,
@@ -101,7 +105,16 @@ export class EnemyRig {
       rx = 0,
       ry = 0,
       rz = 0,
-    ) => add(parent, material, UNIT_BOX, x, y, z, sx, sy, sz, rx, ry, rz);
+    ): THREE.Mesh => {
+      // Geometria própria com UVs em metros → textura PBR na escala certa.
+      const mesh = new THREE.Mesh(cachedBoxGeometry(sx, sy, sz), material);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
 
     // ── Quadril / tronco ─────────────────────────────────
     box(this.body, bodyMat, 0, 1.04, 0, 0.4, 0.24, 0.27);

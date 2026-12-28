@@ -19,7 +19,7 @@ export class DebugGui {
 
   constructor(hooks: DebugGuiHooks) {
     this.hooks = hooks;
-    const gui = new GUI({ title: 'Fase 1 — Ajustes ao vivo (H)', width: 300 });
+    const gui = new GUI({ title: 'Fase 2 — Ajustes ao vivo (H)', width: 300 });
     this.gui = gui;
     const el = gui.domElement;
     el.style.position = 'fixed';
@@ -61,12 +61,36 @@ export class DebugGui {
     cam.add(settings.camera, 'shake', 0, 2.5, 0.05).name('Tremor');
     cam.close();
 
-    // ── Iluminação (Fase 1) ──────────────────────────────
+    // ── Materiais PBR (Fase 2) ───────────────────────────
+    const mat = gui.addFolder('Materiais PBR (procedurais)');
+    mat.add(settings.materials, 'normalStrength', 0, 3, 0.05).name('Força do relevo (normal)');
+    mat.add(settings.materials, 'wetClearcoat', 0, 1, 0.02).name('Asfalto/piso molhado');
+    mat.add(settings.materials, 'roughnessScale', 0.5, 1.5, 0.02).name('Escala de rugosidade');
+    mat.add(settings.materials, 'metalnessScale', 0, 1.5, 0.02).name('Escala de metalicidade');
+    mat.add(settings.materials, 'textureScale', 0.5, 2, 0.05).name('Escala das texturas');
+    mat
+      .add(
+        {
+          reset: () => {
+            settings.materials.normalStrength = 1;
+            settings.materials.wetClearcoat = 1;
+            settings.materials.roughnessScale = 1;
+            settings.materials.metalnessScale = 1;
+            settings.materials.textureScale = 1;
+            gui.controllersRecursive().forEach((c) => c.updateDisplay());
+          },
+        },
+        'reset',
+      )
+      .name('Resetar materiais');
+    mat.close();
+
+    // ── Iluminação ───────────────────────────────────────
     const light = gui.addFolder('Iluminação');
     light.add(settings.lights, 'hemi', 0, 2.5, 0.02).name('Hemisphere');
     light.add(settings.lights, 'dir', 0, 5, 0.05).name('Direcional (sombra)');
     light.add(settings.lights, 'fill', 0, 2.5, 0.02).name('Rim magenta');
-    light.add(settings.lights, 'arena', 0, 90, 1).name('Luz da arena');
+    light.add(settings.lights, 'arena', 0, 160, 1).name('Luz da arena');
     light.add(settings.lights, 'shadowRadius', 8, 40, 0.5).name('Raio da sombra');
     light.add(settings.render, 'shadows').name('Sombras');
     light.close();
